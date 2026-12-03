@@ -238,6 +238,7 @@ export interface AiAnalysis {
 export const COMMAND_TYPES = [
   ['lock_doors', 'Lock doors'],
   ['unlock_doors', 'Unlock doors'],
+  ['start_engine', 'Start engine'],
   ['trigger_alarm', 'Horn & lights'],
   ['immobilize', 'Immobilize engine'],
   ['mobilize', 'Release immobilizer'],

@@ -56,6 +56,7 @@ class Command(BaseCommand):
                 'owner_phone': '+251 911 234 567', 'status': 'active', 'security_status': 'normal',
                 'last_latitude': HOME[0], 'last_longitude': HOME[1], 'last_telemetry_at': now,
                 'battery_voltage': 12.6, 'fuel_level': 68, 'odometer_km': 18240,
+                'cabin_temp_c': 28.0, 'engine_temp_c': 88.0, 'tire_pressure_kpa': 232.0,
                 'current_speed': 0, 'is_moving': False, 'is_immobilized': False,
             },
         )

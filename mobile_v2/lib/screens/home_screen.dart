@@ -113,7 +113,7 @@ class HomeScreen extends StatelessWidget {
                       child: StatTile(
                         icon: Icons.location_on_rounded,
                         label: 'Location',
-                        value: v?.hasLocation == true ? (v!.isMoving ? 'Moving' : 'Live') : 'No fix',
+                        value: v?.hasLocation == true ? 'Live' : 'No fix',
                         valueColor: v?.hasLocation == true ? AppColors.greenBright : AppColors.amber,
                         onTap: () => MainShell.switchTab(context, 1),
                       ),
@@ -123,10 +123,10 @@ class HomeScreen extends StatelessWidget {
                   Row(children: [
                     Expanded(
                       child: StatTile(
-                        icon: Icons.speed_rounded,
-                        label: 'Speed',
-                        value: '${(v?.currentSpeed ?? 0).round()} km/h',
-                        onTap: () => MainShell.switchTab(context, 1),
+                        icon: Icons.thermostat_rounded,
+                        label: 'Temp',
+                        value: v?.cabinTempC == null ? '--' : '${v!.cabinTempC!.round()}°C',
+                        onTap: () => MainShell.switchTab(context, 3),
                       ),
                     ),
                     const SizedBox(width: 12),

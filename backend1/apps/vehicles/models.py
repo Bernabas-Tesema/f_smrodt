@@ -49,6 +49,10 @@ class Vehicle(models.Model):
     battery_voltage = models.FloatField(null=True, blank=True)  # vehicle 12 V system
     fuel_level = models.FloatField(null=True, blank=True)  # percent
     odometer_km = models.FloatField(null=True, blank=True)
+    cabin_temp_c = models.FloatField(null=True, blank=True)
+    engine_temp_c = models.FloatField(null=True, blank=True)
+    tire_pressure_kpa = models.FloatField(null=True, blank=True)  # lowest of the four tyres
+    engine_running = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -30,6 +30,7 @@ class RemoteCommandLog(models.Model):
         ('trigger_alarm', 'Trigger Alarm'),
         ('lock_doors', 'Lock Doors'),
         ('unlock_doors', 'Unlock Doors'),
+        ('start_engine', 'Start Engine'),
         ('diagnostics_ping', 'Diagnostics Ping'),
         ('reboot_device', 'Reboot Device'),
     ]

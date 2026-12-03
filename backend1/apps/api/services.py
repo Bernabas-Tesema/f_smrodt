@@ -141,6 +141,10 @@ def create_command(vehicle: Vehicle, user, command_type: str, request=None) -> R
             'detail': f'Safety gate: vehicle is moving at {vehicle.current_speed:.0f} km/h. '
                       f'It must be below {SPEED_GATE_KMH:.0f} km/h to immobilize.'
         })
+    if command_type == 'start_engine' and vehicle.is_immobilized:
+        raise ValidationError({
+            'detail': 'The engine is immobilized. Release the immobilizer before starting it.'
+        })
 
     cmd = RemoteCommandLog.objects.create(
         idempotency_key=f'{command_type}-{uuid.uuid4().hex}',
@@ -173,7 +177,12 @@ def complete_command(cmd: RemoteCommandLog, status: str, result: str = '', laten
         v.is_immobilized = cmd.command_type == 'immobilize'
         if v.is_immobilized:
             v.current_speed = 0
-        v.save(update_fields=['is_immobilized', 'current_speed', 'updated_at'])
+            v.engine_running = False
+        v.save(update_fields=['is_immobilized', 'current_speed', 'engine_running', 'updated_at'])
+    elif status == 'executed' and cmd.command_type == 'start_engine':
+        v = cmd.vehicle
+        v.engine_running = True
+        v.save(update_fields=['engine_running', 'updated_at'])
     return cmd
 
 
@@ -301,6 +310,10 @@ VEHICLE_TELEMETRY_FIELDS = {
     'battery_voltage': 'battery_voltage',
     'fuel_level': 'fuel_level',
     'odometer_km': 'odometer_km',
+    'cabin_temp_c': 'cabin_temp_c',
+    'engine_temp_c': 'engine_temp_c',
+    'tire_pressure_kpa': 'tire_pressure_kpa',
+    'engine_running': 'engine_running',
 }
 DEVICE_TELEMETRY_FIELDS = (
     'battery_level', 'lte_signal_rssi', 'gnss_satellites', 'gnss_fix',

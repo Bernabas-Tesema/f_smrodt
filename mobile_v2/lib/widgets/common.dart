@@ -454,6 +454,28 @@ class LogoBadge extends StatelessWidget {
   }
 }
 
+/// Dark round badge with the SMROD wordmark (login mockup).
+class SmrodBadge extends StatelessWidget {
+  const SmrodBadge({super.key, this.size = 150});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: AppColors.teal.withValues(alpha: 0.4), blurRadius: 34, spreadRadius: 2),
+        ],
+      ),
+      child: Image.asset('assets/images/login_badge.png',
+          fit: BoxFit.contain, semanticLabel: 'SMROD'),
+    );
+  }
+}
+
 /// Car render with a glowing ring on the ground and faded edges.
 class CarHero extends StatelessWidget {
   const CarHero({super.key, this.height = 220, this.pulse = true});
@@ -903,6 +925,20 @@ class DemoBanner extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// "Today, 08:30 AM", "Yesterday, 6:05 PM" or "12 Mar, 08:30 AM".
+String dayAndTime(DateTime t) {
+  final now = DateTime.now();
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final time = '${h.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} '
+      '${t.hour < 12 ? 'AM' : 'PM'}';
+  final day = DateTime(t.year, t.month, t.day);
+  final diff = DateTime(now.year, now.month, now.day).difference(day).inDays;
+  if (diff == 0) return 'Today, $time';
+  if (diff == 1) return 'Yesterday, $time';
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${t.day} ${m[t.month - 1]}, $time';
 }
 
 String timeAgo(DateTime? t) {

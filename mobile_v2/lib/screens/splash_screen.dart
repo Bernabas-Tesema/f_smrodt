@@ -32,7 +32,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     Navigator.of(context).pushReplacementNamed(switch (next) {
       'main' => Routes.main,
       'connect' => Routes.connectDevice,
-      _ => Routes.onboarding,
+      _ => Routes.brand,
     });
   }
 

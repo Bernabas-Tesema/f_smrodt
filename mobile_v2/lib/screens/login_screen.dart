@@ -109,7 +109,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(child: LogoBadge(size: 140)),
+                    const Center(child: SmrodBadge(size: 150)),
                     const SizedBox(height: 28),
                     const Text('Welcome Back',
                         textAlign: TextAlign.center,
@@ -120,13 +120,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(color: AppColors.greenBright, fontSize: 16)),
                     const SizedBox(height: 28),
                     AppTextField(
-                      hint: 'Email',
+                      hint: 'Email or Phone',
                       icon: Icons.mail_outline,
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
-                      validator: (v) => (v == null || !v.contains('@'))
-                          ? 'Enter a valid email address'
-                          : null,
+                      validator: (v) {
+                        final t = (v ?? '').trim();
+                        if (t.contains('@')) return null;
+                        if (RegExp(r'\d').allMatches(t).length >= 7) return null;
+                        return 'Enter your email or phone number';
+                      },
                     ),
                     const SizedBox(height: 14),
                     AppTextField(

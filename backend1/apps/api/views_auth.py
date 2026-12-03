@@ -1,5 +1,6 @@
 """JWT authentication: register, login (by email), refresh, logout, profile, passwords."""
 import logging
+import re
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -64,6 +65,23 @@ class RegisterView(AuthThrottled, APIView):
         return token_response(user, status.HTTP_201_CREATED)
 
 
+def find_login_user(identifier: str):
+    """Looks a user up by email, username, or phone number (any formatting)."""
+    ident = identifier.strip()
+    if '@' in ident:
+        return User.objects.filter(email__iexact=ident).order_by('id').first() or \
+            User.objects.filter(username__iexact=ident).first()
+    digits = re.sub(r'\D', '', ident)
+    if len(digits) >= 7:
+        # Compare the last 9 digits so "0911 234 567" matches "+251 911 234 567".
+        tail = digits[-9:]
+        for p in UserProfile.objects.select_related('user').filter(
+                user__isnull=False).exclude(phone='').only('phone', 'user').iterator():
+            if re.sub(r'\D', '', p.phone).endswith(tail):
+                return p.user
+    return User.objects.filter(username__iexact=ident).first()
+
+
 class LoginView(AuthThrottled, APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -71,11 +89,9 @@ class LoginView(AuthThrottled, APIView):
     def post(self, request):
         s = LoginSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        email = s.validated_data['email'].strip().lower()
-        user = User.objects.filter(email__iexact=email).order_by('id').first() or \
-            User.objects.filter(username__iexact=email).first()
+        user = find_login_user(s.validated_data['email'])
         if user is None or not user.check_password(s.validated_data['password']):
-            return Response({'detail': 'Invalid email or password.'},
+            return Response({'detail': 'Invalid email, phone or password.'},
                             status=status.HTTP_401_UNAUTHORIZED)
         if not user.is_active:
             return Response({'detail': 'This account is disabled.'},

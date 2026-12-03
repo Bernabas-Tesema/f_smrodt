@@ -36,6 +36,10 @@ class Vehicle {
     this.batteryVoltage,
     this.fuelLevel,
     this.odometerKm,
+    this.cabinTempC,
+    this.engineTempC,
+    this.tirePressureKpa,
+    this.engineRunning = false,
     this.updatedAt,
   });
 
@@ -64,6 +68,10 @@ class Vehicle {
   double? batteryVoltage;
   double? fuelLevel;
   double? odometerKm;
+  double? cabinTempC;
+  double? engineTempC;
+  double? tirePressureKpa; // lowest tyre
+  bool engineRunning;
   DateTime? updatedAt;
 
   String get displayName {
@@ -109,6 +117,10 @@ class Vehicle {
         batteryVoltage: _d(r['battery_voltage']),
         fuelLevel: _d(r['fuel_level']),
         odometerKm: _d(r['odometer_km']),
+        cabinTempC: _d(r['cabin_temp_c']),
+        engineTempC: _d(r['engine_temp_c']),
+        tirePressureKpa: _d(r['tire_pressure_kpa']),
+        engineRunning: r['engine_running'] == true,
         updatedAt: _date(r['last_telemetry_at']) ?? _date(device?['last_ping_at']),
       );
   }
@@ -204,6 +216,7 @@ class RemoteCommand {
         'trigger_alarm' => 'Horn & lights',
         'lock_doors' => 'Lock doors',
         'unlock_doors' => 'Unlock doors',
+        'start_engine' => 'Start engine',
         'diagnostics_ping' => 'Diagnostics ping',
         'reboot_device' => 'Reboot device',
         _ => commandType,

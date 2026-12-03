@@ -49,7 +49,8 @@ class SettingsScreen extends StatelessWidget {
                   _nav(Icons.cloud_done_rounded, 'Backend Status',
                       s.demo ? 'Demo mode (offline)' : (s.backendReady ? 'Connected' : 'Unavailable'),
                       () => _backendSheet(context)),
-                  _nav(Icons.info_outline_rounded, 'App Version', '1.0.0', () {}),
+                  _nav(Icons.info_outline_rounded, 'About SMROD', 'VSCU-100 · v1.0.0',
+                      () => Navigator.pushNamed(context, Routes.brand)),
                 ]),
                 const SizedBox(height: 8),
                 PrimaryButton(

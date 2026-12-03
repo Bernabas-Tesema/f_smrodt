@@ -54,6 +54,10 @@ class Command(BaseCommand):
                     'heading': (math.degrees(angle) + 90) % 360,
                     'battery_voltage': round(random.uniform(12.3, 12.8), 2),
                     'fuel_level': max(5, 68 - n * 0.05), 'battery_level': 90,
+                    'cabin_temp_c': round(random.uniform(26.5, 29.0), 1),
+                    'engine_temp_c': round(random.uniform(86, 94), 1) if speed else 40.0,
+                    'tire_pressure_kpa': round(random.uniform(228, 236), 1),
+                    'engine_running': bool(speed) or bool(v and v.engine_running),
                     'lte_signal_rssi': random.randint(-85, -62), 'gnss_satellites': random.randint(9, 15),
                 })
                 for cmd in device.remote_commands.select_related('vehicle').filter(

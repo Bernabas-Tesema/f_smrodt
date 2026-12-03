@@ -1,5 +1,6 @@
 class Routes {
   static const splash = '/';
+  static const brand = '/welcome';
   static const onboarding = '/onboarding';
   static const login = '/login';
   static const signup = '/signup';

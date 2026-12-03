@@ -17,8 +17,10 @@ def make_device(serial='VSCU-100-0100'):
                                      hardware_uid=f'HW-{serial}', mac_address='00:00:00:00:00:00')
 
 
-class ApiFlowTests(TestCase):
+class ApiTestBase(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()  # reset the auth throttle between tests
         self.client = APIClient()
         self.device = make_device()
 
@@ -40,6 +42,9 @@ class ApiFlowTests(TestCase):
         c = APIClient()
         c.credentials(HTTP_X_DEVICE_KEY=self.device.api_key)
         return c
+
+
+class ApiFlowTests(ApiTestBase):
 
     def test_register_login_me_and_logout(self):
         data = self.register()
@@ -195,3 +200,42 @@ class AdminApiTests(TestCase):
         self.assertEqual(r.data['role'], 'support')
         r = self.client.patch(f'{API}/admin/users/{r.data["id"]}/', {'role': 'viewer'}, format='json')
         self.assertEqual(r.data['role'], 'viewer')
+
+
+class MockupFeatureTests(ApiTestBase):
+    """Phone login, start-engine command and the new health telemetry."""
+
+    def test_login_with_phone_number(self):
+        self.register()
+        self.client.patch(f'{API}/auth/me/', {'phone': '+251 911 234 567'}, format='json')
+        for ident in ('0911234567', '+251911234567', '911 234 567'):
+            r = APIClient().post(f'{API}/auth/login/', {'email': ident,
+                                                        'password': 'S3cure-pass!'}, format='json')
+            self.assertEqual(r.status_code, 200, (ident, r.data))
+        r = APIClient().post(f'{API}/auth/login/', {'email': '0911000000',
+                                                    'password': 'S3cure-pass!'}, format='json')
+        self.assertEqual(r.status_code, 401)
+
+    def test_start_engine_and_health_telemetry(self):
+        self.register()
+        self.pair()
+        dev = self.device_client()
+        r = dev.post(f'{API}/device/telemetry/', {
+            'cabin_temp_c': 27.5, 'engine_temp_c': 90, 'tire_pressure_kpa': 231}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        v = self.client.get(f'{API}/me/live/').data['vehicle']
+        self.assertEqual((v['cabin_temp_c'], v['tire_pressure_kpa']), (27.5, 231.0))
+
+        r = self.client.post(f'{API}/me/commands/', {'command_type': 'start_engine'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        cmds = dev.get(f'{API}/device/commands/').data
+        dev.post(f'{API}/device/commands/{cmds[0]["id"]}/ack/', {'status': 'executed'}, format='json')
+        self.assertTrue(self.client.get(f'{API}/me/vehicle/').data['engine_running'])
+
+    def test_start_engine_refused_when_immobilized(self):
+        self.register()
+        self.pair()
+        from apps.vehicles.models import Vehicle
+        Vehicle.objects.update(is_immobilized=True)
+        r = self.client.post(f'{API}/me/commands/', {'command_type': 'start_engine'}, format='json')
+        self.assertEqual(r.status_code, 400)

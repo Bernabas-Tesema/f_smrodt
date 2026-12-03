@@ -6,11 +6,221 @@ import '../routes.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
-/// AI Insights – "AI Vehicle Guardian: Predict. Prevent. Protect."
-/// Risk breakdown uses the backend RiskScoringEngine weights; incident
-/// analysis calls the Django AI engine (`/ai/events/{id}/analyze/`).
+/// AI Insights – "AI Vehicle Guardian: Predict. Prevent. Protect." (mockup 10).
+/// The top open incident is shown as "Potential Risk Detected" with a matching
+/// smart suggestion; View Details opens the risk breakdown from the Django engine.
 class AiInsightsScreen extends StatelessWidget {
   const AiInsightsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppState.instance;
+    return Scaffold(
+      body: AppBackground(
+        child: SafeArea(
+          child: ListenableBuilder(
+            listenable: s,
+            builder: (context, _) {
+              final open = s.openIncidents;
+              final top = open.isEmpty ? null : open.first;
+              final tip = top != null ? _tipFor(top) : AiDetailsScreen._suggestions(s).first;
+              return Column(children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      const ScreenHeader(title: 'AI Insights', trailing: Center(child: _AiChip())),
+                      const _BrainHero(),
+                      const Text('AI Vehicle Guardian',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 27, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      const Text('Predict. Prevent. Protect.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 18)),
+                      const SizedBox(height: 26),
+                      if (top != null)
+                        _RiskAlertCard(
+                          color: top.severity == 'critical' ? AppColors.red : AppColors.amber,
+                          title: 'Potential Risk Detected',
+                          body: _riskBody(top),
+                          time: timeAgo(top.createdAt).toLowerCase(),
+                          onTap: () => showAnalysis(context, top),
+                        )
+                      else
+                        _RiskAlertCard(
+                          color: AppColors.greenBright,
+                          icon: Icons.verified_user_rounded,
+                          title: 'No Risks Detected',
+                          body: 'Your vehicle looks safe. The AI keeps watching 24/7.',
+                          time: s.vehicle?.updatedAt == null
+                              ? null
+                              : timeAgo(s.vehicle!.updatedAt).toLowerCase(),
+                          onTap: () => _openDetails(context),
+                        ),
+                      const SizedBox(height: 14),
+                      GlassCard(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                        radius: 18,
+                        onTap: tip.$5 == null ? null : () => Navigator.pushNamed(context, tip.$5!),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Icon(Icons.lightbulb_outline_rounded,
+                              size: 42,
+                              color: const Color(0xFF8FE3FF),
+                              shadows: [
+                                Shadow(color: AppColors.teal.withValues(alpha: 0.9), blurRadius: 18)
+                              ]),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('Smart Suggestion',
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+                              const SizedBox(height: 6),
+                              Text(tip.$4,
+                                  style: const TextStyle(
+                                      color: AppColors.textSecondary, fontSize: 15, height: 1.35)),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(40, 6, 40, 28),
+                  child: PrimaryButton(label: 'View Details', onPressed: () => _openDetails(context)),
+                ),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  static void _openDetails(BuildContext context) => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => const AiDetailsScreen()));
+
+  static String _riskBody(SecurityEvent e) {
+    final d = (e.description ?? '').trim();
+    final base = d.isEmpty ? '${e.title}.' : (d.endsWith('.') ? d : '$d.');
+    return '$base Check your vehicle.';
+  }
+
+  /// A suggestion that fits the incident on screen.
+  static (Color, IconData, String, String, String?) _tipFor(SecurityEvent e) {
+    final text = switch (e.eventType) {
+      'unauthorized_movement' => 'Ensure the vehicle is parked on a stable surface and locked.',
+      'tampering' => 'Check the OBD port and wiring, and keep the alarm armed.',
+      'power_loss' => 'Run the engine for 15 minutes or have the charging system checked.',
+      'crash_detected' => 'Check on the driver. Use SOS if anyone needs help.',
+      'geofence_breach' => 'Confirm who is driving. You can immobilize once the car stops.',
+      'device_offline' => 'Park where there is 4G coverage, then check the VSCU-100 power.',
+      'sos_emergency' => 'Help has been alerted. Stay with the vehicle if it is safe.',
+      _ => 'Open the alert and run an AI analysis for next steps.',
+    };
+    final route = switch (e.eventType) {
+      'geofence_breach' || 'unauthorized_movement' => Routes.remote,
+      _ => null,
+    };
+    return (AppColors.teal, Icons.lightbulb_outline_rounded, 'Smart Suggestion', text, route);
+  }
+}
+
+class _AiChip extends StatelessWidget {
+  const _AiChip();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.greenBright,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: [BoxShadow(color: AppColors.greenBright.withValues(alpha: 0.5), blurRadius: 10)],
+      ),
+      child: const Text('AI',
+          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.dark, fontSize: 15)),
+    );
+  }
+}
+
+/// The glowing circuit brain, faded into the background on every side.
+class _BrainHero extends StatelessWidget {
+  const _BrainHero();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 230,
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const RadialGradient(
+          radius: 0.75,
+          colors: [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, 0.55, 1],
+        ).createShader(r),
+        child: Image.asset('assets/images/ai_brain.png', fit: BoxFit.cover),
+      ),
+    );
+  }
+}
+
+class _RiskAlertCard extends StatelessWidget {
+  const _RiskAlertCard({
+    required this.color,
+    required this.title,
+    required this.body,
+    required this.onTap,
+    this.time,
+    this.icon = Icons.warning_rounded,
+  });
+  final Color color;
+  final IconData icon;
+  final String title;
+  final String body;
+  final String? time;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      onTap: onTap,
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(16, 16, 10, 12),
+      borderColor: color.withValues(alpha: 0.25),
+      gradient: LinearGradient(colors: [
+        color.withValues(alpha: 0.26),
+        color.withValues(alpha: 0.06),
+      ]),
+      child: Row(children: [
+        Icon(icon, color: color, size: 46),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 4),
+            Text(body,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.textSecondary, fontSize: 15, height: 1.35)),
+            if (time != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(time!,
+                    style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              ),
+          ]),
+        ),
+        Icon(Icons.chevron_right_rounded, color: color, size: 30),
+      ]),
+    );
+  }
+}
+
+class AiDetailsScreen extends StatelessWidget {
+  const AiDetailsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +238,7 @@ class AiInsightsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
                 children: [
                   ScreenHeader(
-                    title: 'AI Insights',
+                    title: 'AI Details',
                     trailing: Center(
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -40,20 +250,13 @@ class AiInsightsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const Center(child: _BrainGlow()),
-                  const SizedBox(height: 10),
-                  const Text('AI Vehicle Guardian',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text(
-                      s.aiModel == null || s.aiModel!.isEmpty
-                          ? 'Predict. Prevent. Protect.'
-                          : 'Predict. Prevent. Protect. · ${s.aiModel}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.textSecondary)),
-                  const SizedBox(height: 20),
+                  if (s.aiModel != null && s.aiModel!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text('AI engine · ${s.aiModel}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                    ),
                   _RiskCard(risk: risk),
                   const SizedBox(height: 14),
                   if (open.isNotEmpty) ...[
@@ -112,6 +315,11 @@ class AiInsightsScreen extends StatelessWidget {
     if (s.doorsLocked != true) {
       out.add((AppColors.teal, Icons.lock_outline_rounded, 'Lock your vehicle',
           'Doors are not confirmed locked. Send a lock command from Remote Control.', Routes.remote));
+    }
+    if (out.isEmpty && s.openIncidents.isNotEmpty) {
+      out.add((AppColors.amber, Icons.notifications_active_rounded, 'Review open alerts',
+          '${s.openIncidents.length} alert(s) need a look. Resolve them to lower your risk score.',
+          Routes.alerts));
     }
     if (out.isEmpty) {
       out.add((AppColors.greenBright, Icons.verified_rounded, 'Everything looks good',
@@ -320,28 +528,6 @@ class _WeeklyTrend extends StatelessWidget {
             ],
           ),
         ),
-      ]),
-    );
-  }
-}
-
-class _BrainGlow extends StatelessWidget {
-  const _BrainGlow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 150,
-      height: 150,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(colors: [
-          AppColors.teal.withValues(alpha: 0.35),
-          Colors.transparent,
-        ]),
-      ),
-      child: Icon(Icons.psychology_rounded, size: 104, color: AppColors.neon, shadows: [
-        Shadow(color: AppColors.teal.withValues(alpha: 0.9), blurRadius: 30),
       ]),
     );
   }

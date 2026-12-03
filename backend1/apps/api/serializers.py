@@ -52,7 +52,7 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    email = serializers.CharField(max_length=254)  # email or phone number
     password = serializers.CharField(write_only=True)
 
 
@@ -127,10 +127,11 @@ class VehicleSerializer(serializers.ModelSerializer):
             'owner_id', 'owner_name', 'owner_email', 'owner_phone',
             'status', 'security_status', 'is_immobilized', 'current_speed', 'is_moving',
             'heading', 'latitude', 'longitude', 'last_telemetry_at', 'battery_voltage',
-            'fuel_level', 'odometer_km', 'device', 'created_at', 'updated_at',
+            'fuel_level', 'odometer_km', 'cabin_temp_c', 'engine_temp_c', 'tire_pressure_kpa',
+            'engine_running', 'device', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'is_immobilized', 'current_speed', 'is_moving', 'heading', 'last_telemetry_at',
+            'id', 'is_immobilized', 'engine_running', 'current_speed', 'is_moving', 'heading', 'last_telemetry_at',
             'created_at', 'updated_at',
         ]
 

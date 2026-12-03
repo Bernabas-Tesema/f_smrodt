@@ -289,6 +289,9 @@ class AppState extends ChangeNotifier {
       case 'immobilize':
         v.isImmobilized = true;
         v.currentSpeed = 0;
+        v.engineRunning = false;
+      case 'start_engine':
+        v.engineRunning = true;
       case 'mobilize':
         v.isImmobilized = false;
       case 'lock_doors':
@@ -564,6 +567,9 @@ class AppState extends ChangeNotifier {
         batteryVoltage: 12.6,
         fuelLevel: 68,
         odometerKm: 48213,
+        cabinTempC: 28,
+        engineTempC: 88,
+        tirePressureKpa: 232,
         lastLocationTime: DateTime.now().toIso8601String(),
         updatedAt: DateTime.now(),
       );

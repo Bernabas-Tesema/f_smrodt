@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'app_state.dart';
 import 'data/backend.dart';
 import 'routes.dart';
+import 'screens/brand_screen.dart';
 import 'screens/ai_insights_screen.dart';
 import 'screens/alerts_screen.dart';
 import 'screens/command_history_screen.dart';
@@ -94,6 +95,7 @@ class _SmrodAppState extends State<SmrodApp> {
       initialRoute: Routes.splash,
       routes: {
         Routes.splash: (_) => const SplashScreen(),
+        Routes.brand: (_) => const BrandScreen(),
         Routes.onboarding: (_) => const OnboardingScreen(),
         Routes.login: (_) => const LoginScreen(),
         Routes.signup: (_) => const SignupScreen(),

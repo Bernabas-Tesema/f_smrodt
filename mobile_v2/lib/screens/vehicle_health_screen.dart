@@ -8,7 +8,10 @@ import '../routes.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
-/// Vehicle Health – health ring + systems list from VSCU-100 telemetry.
+/// One system row: icon, name, status word, whether it is OK, and details for its sheet.
+typedef HealthSystem = (IconData, String, String, bool, List<(String, String)>);
+
+/// Vehicle Health – health ring, four system rows and the last diagnostics card.
 class VehicleHealthScreen extends StatelessWidget {
   const VehicleHealthScreen({super.key});
 
@@ -20,12 +23,93 @@ class VehicleHealthScreen extends StatelessWidget {
         score -= 30;
       } else if (volts < 12.2) {
         score -= 15;
+      } else if (volts < 12.4) {
+        score -= 4;
       }
+    }
+    final engine = v.engineTempC;
+    if (engine != null && engine > 105) score -= 20;
+    final tyre = v.tirePressureKpa;
+    if (tyre != null && (tyre < 200 || tyre > 260)) {
+      score -= 15;
+    } else if (tyre != null && tyre < 220) {
+      score -= 5;
     }
     if ((v.fuelLevel ?? 100) < 15) score -= 10;
     if (!v.online) score -= 20;
     score -= math.min(30, openIncidents * 5);
     return score.clamp(0, 100);
+  }
+
+  static List<HealthSystem> systems(AppState s, Vehicle v) {
+    final volts = v.batteryVoltage;
+    final engine = v.engineTempC;
+    final tyre = v.tirePressureKpa;
+    final conn = s.connectivity;
+    return [
+      (
+        Icons.settings_suggest_rounded,
+        'Engine System',
+        engine == null ? 'No data' : (engine > 105 ? 'Overheating' : 'Normal'),
+        engine == null || engine <= 105,
+        [
+          ('Coolant temperature', engine == null ? '--' : '${engine.round()}°C'),
+          ('Engine', v.engineRunning ? 'Running' : 'Off'),
+          ('Immobilizer', v.isImmobilized ? 'Engaged' : 'Released'),
+          ('Odometer', v.odometerKm == null ? '--' : '${v.odometerKm!.round()} km'),
+        ]
+      ),
+      (
+        Icons.battery_charging_full_rounded,
+        'Battery Health',
+        volts == null
+            ? 'No data'
+            : volts >= 12.4
+                ? 'Good'
+                : volts >= 12.2
+                    ? 'Fair'
+                    : 'Low',
+        volts == null || volts >= 12.2,
+        [
+          ('Voltage', volts == null ? '--' : '${volts.toStringAsFixed(2)} V'),
+          ('Charge', v.batteryPercent == null ? '--' : '${v.batteryPercent}%'),
+          ('Fuel level', v.fuelLevel == null ? '--' : '${v.fuelLevel!.round()}%'),
+        ]
+      ),
+      (
+        Icons.tire_repair_rounded,
+        'Tire Pressure',
+        tyre == null
+            ? 'No data'
+            : tyre < 200
+                ? 'Low'
+                : tyre > 260
+                    ? 'High'
+                    : tyre < 220
+                        ? 'Check'
+                        : 'Optimal',
+        tyre == null || (tyre >= 220 && tyre <= 260),
+        [
+          ('Lowest tyre', tyre == null ? '--' : '${tyre.round()} kPa'),
+          ('In PSI', tyre == null ? '--' : (tyre * 0.145038).toStringAsFixed(1)),
+          ('Recommended', '220 – 250 kPa'),
+        ]
+      ),
+      (
+        Icons.wifi_rounded,
+        'Connectivity',
+        switch (conn) {
+          'Excellent' || 'Good' => 'Strong',
+          _ => conn,
+        },
+        conn == 'Excellent' || conn == 'Good',
+        [
+          ('VSCU-100', v.deviceId ?? 'Not linked'),
+          ('Status', v.online ? 'Online' : 'Offline'),
+          ('Last update', v.updatedAt == null ? '--' : timeAgo(v.updatedAt)),
+        ]
+      ),
+    ];
   }
 
   @override
@@ -40,42 +124,9 @@ class VehicleHealthScreen extends StatelessWidget {
             final v = s.vehicle;
             if (v == null) return const SizedBox.shrink();
             final score = healthScore(v, s.openIncidents.length);
-            final label = score >= 85 ? 'Excellent' : score >= 65 ? 'Good' : score >= 40 ? 'Fair' : 'Poor';
+            final label = _label(score);
             final good = score >= 65;
-            final volts = v.batteryVoltage;
-            final items = <(IconData, String, String, bool)>[
-              (
-                Icons.battery_charging_full_rounded,
-                'Battery Health',
-                volts == null ? 'No data' : '${volts.toStringAsFixed(1)} V',
-                volts == null || volts >= 12.2
-              ),
-              (
-                Icons.local_gas_station_rounded,
-                'Fuel Level',
-                v.fuelLevel == null ? 'No data' : '${v.fuelLevel!.round()}%',
-                (v.fuelLevel ?? 100) >= 15
-              ),
-              (
-                Icons.speed_rounded,
-                'Odometer',
-                v.odometerKm == null ? 'No data' : '${v.odometerKm!.round()} km',
-                true
-              ),
-              (Icons.wifi_rounded, 'Connectivity', s.connectivity, v.online),
-              (
-                Icons.security_rounded,
-                'Open Incidents',
-                '${s.openIncidents.length}',
-                s.openIncidents.isEmpty
-              ),
-              (
-                Icons.memory_rounded,
-                'VSCU-100 Unit',
-                v.deviceId ?? 'Not linked',
-                v.deviceId != null
-              ),
-            ];
+            final rows = systems(s, v);
             return RefreshIndicator(
               color: AppColors.greenBright,
               onRefresh: s.refresh,
@@ -84,103 +135,80 @@ class VehicleHealthScreen extends StatelessWidget {
                 children: [
                   ScreenHeader(
                     title: 'Vehicle Health',
-                    showBack: false,
                     trailing: IconButton(
-                      icon: const Icon(Icons.bar_chart_rounded),
+                      tooltip: 'AI insights',
+                      icon: const Icon(Icons.bar_chart_rounded, size: 28),
                       onPressed: () => Navigator.pushNamed(context, Routes.aiInsights),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  GlassCard(
-                    child: Row(children: [
-                      SizedBox(width: 130, height: 130, child: _HealthRing(value: score / 100)),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Vehicle Health',
-                              style: TextStyle(color: AppColors.textSecondary, fontSize: 15)),
-                          const SizedBox(height: 4),
-                          Row(children: [
-                            Flexible(
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const SizedBox(width: 6),
+                    SizedBox(width: 150, height: 150, child: _HealthRing(value: score / 100)),
+                    const SizedBox(width: 22),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Vehicle Health', style: TextStyle(fontSize: 17)),
+                        const SizedBox(height: 2),
+                        Row(children: [
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
                               child: Text(label,
                                   style: TextStyle(
-                                      fontSize: 26,
+                                      fontSize: 30,
                                       fontWeight: FontWeight.w800,
                                       color: good ? AppColors.greenBright : AppColors.amber)),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(good ? Icons.check_circle_rounded : Icons.error_rounded,
-                                color: good ? AppColors.greenBright : AppColors.amber),
-                          ]),
-                          const SizedBox(height: 6),
-                          Text('Updated ${timeAgo(v.updatedAt).toLowerCase()}',
-                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(good ? Icons.check_circle_rounded : Icons.error_rounded,
+                              size: 26, color: good ? AppColors.greenBright : AppColors.amber),
                         ]),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(height: 14),
+                      ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 34),
                   GlassCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                     child: Column(children: [
-                      for (final i in items)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Row(children: [
-                            IconCircle(
-                                icon: i.$1,
-                                size: 38,
-                                color: i.$4 ? AppColors.greenBright : AppColors.amber),
-                            const SizedBox(width: 14),
-                            Expanded(child: Text(i.$2, style: const TextStyle(fontSize: 16))),
-                            Text(i.$3,
-                                style: TextStyle(
-                                    color: i.$4 ? AppColors.greenBright : AppColors.amber,
-                                    fontWeight: FontWeight.w600)),
-                          ]),
-                        ),
+                      for (var i = 0; i < rows.length; i++) ...[
+                        if (i > 0) const _GlowDivider(),
+                        _SystemRow(row: rows[i]),
+                      ],
                     ]),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 22),
                   GlassCard(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
                     child: Row(children: [
-                      const Icon(Icons.monitor_heart_outlined,
-                          color: AppColors.greenBright, size: 32),
+                      const IconCircle(icon: Icons.monitor_heart_outlined, size: 44),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           const Text('Last Diagnostics',
-                              style: TextStyle(fontWeight: FontWeight.w600)),
-                          Text(_lastDiag(s),
-                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                              style: TextStyle(color: AppColors.textSecondary, fontSize: 15)),
+                          const SizedBox(height: 2),
+                          Text(_lastDiag(s, v),
+                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 15)),
                         ]),
                       ),
                       OutlinedButton(
-                        onPressed: () => Navigator.pushNamed(context, Routes.commands),
+                        onPressed: () => _showReport(context),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.greenBright,
-                          side: const BorderSide(color: AppColors.green),
+                          foregroundColor: Colors.white,
+                          backgroundColor: AppColors.green.withValues(alpha: 0.12),
+                          side: const BorderSide(color: AppColors.greenBright),
                           shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                         ),
-                        child: const Text('History →'),
+                        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text('View Report'),
+                          SizedBox(width: 6),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ]),
                       ),
                     ]),
-                  ),
-                  const SizedBox(height: 18),
-                  PrimaryButton(
-                    label: 'Run Diagnostics',
-                    showArrow: false,
-                    onPressed: () async {
-                      try {
-                        await s.sendCommand('diagnostics_ping');
-                        if (context.mounted) {
-                          showSnack(context, 'Diagnostics ping sent to VSCU-100',
-                              icon: Icons.sync_rounded);
-                        }
-                      } catch (e) {
-                        if (context.mounted) showError(context, e);
-                      }
-                    },
                   ),
                 ],
               ),
@@ -191,11 +219,189 @@ class VehicleHealthScreen extends StatelessWidget {
     );
   }
 
-  static String _lastDiag(AppState s) {
+  static String _label(int score) =>
+      score >= 85 ? 'Excellent' : score >= 65 ? 'Good' : score >= 40 ? 'Fair' : 'Poor';
+
+  /// "Today, 08:30 AM" – the last diagnostics run, or the last telemetry report.
+  static String _lastDiag(AppState s, Vehicle v) {
+    DateTime? t;
     for (final c in s.commands) {
-      if (c.commandType == 'diagnostics_ping') return '${timeAgo(c.createdAt)} · ${c.status}';
+      if (c.commandType == 'diagnostics_ping') {
+        t = c.createdAt;
+        break;
+      }
     }
-    return 'Never run';
+    t ??= v.updatedAt;
+    return t == null ? 'Not run yet' : dayAndTime(t);
+  }
+
+  static void _showReport(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.8,
+        maxChildSize: 0.95,
+        builder: (ctx, scroll) => ListenableBuilder(
+          listenable: AppState.instance,
+          builder: (ctx, _) {
+            final s = AppState.instance;
+            final v = s.vehicle;
+            if (v == null) return const SizedBox.shrink();
+            final score = healthScore(v, s.openIncidents.length);
+            return ListView(
+              controller: scroll,
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 30),
+              children: [
+                Center(
+                  child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: Colors.white24, borderRadius: BorderRadius.circular(2))),
+                ),
+                const SizedBox(height: 16),
+                const Text('Diagnostics Report',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('${v.displayName} · ${v.plateNumber} · ${_lastDiag(s, v)}',
+                    style: const TextStyle(color: AppColors.textSecondary)),
+                const SizedBox(height: 14),
+                _kv('Overall health', '$score% · ${_label(score)}', score >= 65),
+                _kv('Open incidents', '${s.openIncidents.length}', s.openIncidents.isEmpty),
+                for (final r in systems(s, v)) ...[
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Icon(r.$1, size: 20, color: r.$4 ? AppColors.greenBright : AppColors.amber),
+                    const SizedBox(width: 8),
+                    Text(r.$2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                    const Spacer(),
+                    Text(r.$3,
+                        style: TextStyle(
+                            color: r.$4 ? AppColors.greenBright : AppColors.amber,
+                            fontWeight: FontWeight.w600)),
+                  ]),
+                  for (final d in r.$5) _kv(d.$1, d.$2, null),
+                ],
+                const SizedBox(height: 22),
+                PrimaryButton(
+                  label: s.isPending('diagnostics_ping') ? 'Running…' : 'Run Diagnostics',
+                  showArrow: false,
+                  loading: s.isPending('diagnostics_ping'),
+                  onPressed: () async {
+                    try {
+                      await s.sendCommand('diagnostics_ping');
+                      if (ctx.mounted) {
+                        showSnack(ctx, 'Diagnostics ping sent to VSCU-100',
+                            icon: Icons.sync_rounded);
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) showError(ctx, e);
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.pushNamed(context, Routes.commands);
+                  },
+                  child: const Text('Command history',
+                      style: TextStyle(color: AppColors.greenBright)),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static Widget _kv(String k, String v, bool? good) => Padding(
+        padding: const EdgeInsets.only(top: 8, left: 28),
+        child: Row(children: [
+          Expanded(child: Text(k, style: const TextStyle(color: AppColors.textSecondary))),
+          Text(v,
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: good == null
+                      ? Colors.white
+                      : good
+                          ? AppColors.greenBright
+                          : AppColors.amber)),
+        ]),
+      );
+}
+
+class _SystemRow extends StatelessWidget {
+  const _SystemRow({required this.row});
+  final HealthSystem row;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = row.$4 ? AppColors.greenBright : AppColors.amber;
+    return InkWell(
+      onTap: () => showModalBottomSheet(
+        context: context,
+        backgroundColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.fromLTRB(24, 22, 24, 32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            IconCircle(icon: row.$1, color: c, size: 60),
+            const SizedBox(height: 10),
+            Text(row.$2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text(row.$3, style: TextStyle(color: c, fontWeight: FontWeight.w600, fontSize: 16)),
+            const SizedBox(height: 14),
+            for (final d in row.$5)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(children: [
+                  Expanded(
+                      child:
+                          Text(d.$1, style: const TextStyle(color: AppColors.textSecondary))),
+                  Text(d.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 17),
+        child: Row(children: [
+          Icon(row.$1, color: c, size: 30),
+          const SizedBox(width: 16),
+          Expanded(child: Text(row.$2, style: const TextStyle(fontSize: 17))),
+          Text(row.$3, style: TextStyle(color: c, fontSize: 16, fontWeight: FontWeight.w500)),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right_rounded, color: c),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Thin line that glows green in the middle (the mockup's row separators).
+class _GlowDivider extends StatelessWidget {
+  const _GlowDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 1,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [
+          Colors.transparent,
+          AppColors.greenBright.withValues(alpha: 0.45),
+          Colors.transparent,
+        ]),
+      ),
+    );
   }
 }
 
@@ -213,7 +419,7 @@ class _HealthRing extends StatelessWidget {
         painter: _RingPainter(v),
         child: Center(
           child: Text('${(v * 100).round()}%',
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
         ),
       ),
     );
@@ -227,7 +433,21 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final r = rect.deflate(8);
+    final r = rect.deflate(12);
+    canvas.drawCircle(
+        rect.center,
+        size.width / 2,
+        Paint()
+          ..color = AppColors.greenBright.withValues(alpha: 0.10)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+    canvas.drawCircle(rect.center, size.width / 2 - 2, Paint()..color = const Color(0xFF0D1A1C));
+    canvas.drawCircle(
+        rect.center,
+        size.width / 2 - 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = AppColors.greenBright.withValues(alpha: 0.35));
     canvas.drawArc(
         r,
         0,
