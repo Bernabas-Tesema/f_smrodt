@@ -1,7 +1,7 @@
 """
 SMROD AIOT TECH — Django Backend Settings
 Architecture: Modular Monolith
-Auth: Supabase Auth JWT verification
+Auth: Django users + JWT (djangorestframework-simplejwt)
 Database: PostgreSQL
 IoT: MQTT over TLS 1.3
 Real-time: Django Channels (WebSockets)
@@ -50,6 +50,8 @@ INSTALLED_APPS = [
 
     # Third-party packages
     'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     'drf_spectacular',
     'channels',
@@ -69,6 +71,7 @@ INSTALLED_APPS = [
     'apps.audit_logs',
     'apps.dashboard',
     'apps.ai_engine',
+    'apps.api',
 ]
 
 MIDDLEWARE = [
@@ -132,26 +135,41 @@ else:
         }
     }
 
-# Django REST Framework & Supabase JWT Authentication
+# Django REST Framework + JWT authentication
+from datetime import timedelta  # noqa: E402
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'apps.accounts.authentication.SupabaseJWTAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny'
-        if DEBUG
-        else 'rest_framework.permissions.IsAuthenticated',
+        'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
+    'DEFAULT_THROTTLE_RATES': {
+        'auth': os.getenv('AUTH_THROTTLE_RATE', '20/min'),
+    },
 }
 
-# Supabase Auth Configuration
-SUPABASE_URL = os.getenv('SUPABASE_URL', 'https://your-project.supabase.co')
-SUPABASE_JWT_SECRET = os.getenv('SUPABASE_JWT_SECRET', 'your-supabase-jwt-secret')
-# New secret key (sb_secret_...) — server-only; bypasses RLS. Not a JWT signing secret.
-SUPABASE_SECRET_KEY = os.getenv('SUPABASE_SECRET_KEY', '')
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=int(os.getenv('JWT_ACCESS_MINUTES', '30'))),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=int(os.getenv('JWT_REFRESH_DAYS', '14'))),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
+# Links in password-reset emails point here (admin web or app deep link).
+PASSWORD_RESET_URL = os.getenv(
+    'PASSWORD_RESET_URL', 'http://localhost:5173/reset-password'
+)
+
+# A device is reported offline when it has not pinged for this many seconds.
+DEVICE_OFFLINE_AFTER_SECONDS = int(os.getenv('DEVICE_OFFLINE_AFTER_SECONDS', '300'))
 
 
 # MQTT Broker (SAS-001: ESP32-S3 devices communicate directly via mTLS)

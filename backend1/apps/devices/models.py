@@ -1,6 +1,11 @@
+import secrets
 import uuid
 from django.db import models
 from apps.vehicles.models import Vehicle
+
+
+def generate_device_key():
+    return secrets.token_hex(24)
 
 
 class VSCUDevice(models.Model):
@@ -14,6 +19,8 @@ class VSCUDevice(models.Model):
     serial_number = models.CharField(max_length=40, unique=True, db_index=True)
     imei = models.CharField(max_length=15, unique=True, db_index=True)
     hardware_uid = models.CharField(max_length=50, unique=True)
+    # Secret the device sends as `X-Device-Key` to the device API.
+    api_key = models.CharField(max_length=64, default=generate_device_key, unique=True)
     mac_address = models.CharField(max_length=20)
 
     # 1:1 or 1:0 vehicle assignment

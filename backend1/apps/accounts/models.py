@@ -1,4 +1,5 @@
 import uuid
+from django.conf import settings
 from django.db import models
 
 
@@ -9,12 +10,23 @@ class UserProfile(models.Model):
         ('operations', 'Operations'),
         ('support', 'Support'),
         ('viewer', 'Viewer'),
+        ('owner', 'Vehicle Owner'),
     ]
+    STAFF_ROLES = ('super_admin', 'admin', 'operations', 'support', 'viewer')
+    OPERATOR_ROLES = ('super_admin', 'admin', 'operations')
+    ADMIN_ROLES = ('super_admin', 'admin')
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    supabase_uid = models.UUIDField(unique=True, db_index=True)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='profile',
+        null=True,
+        blank=True,
+    )
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=30, blank=True)
     role = models.CharField(max_length=32, choices=ROLE_CHOICES, default='viewer', db_index=True)
     department = models.CharField(max_length=120, blank=True)
     is_active = models.BooleanField(default=True)
@@ -42,7 +54,7 @@ class OperatorSession(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = 'auth_supabase_sessions'
+        db_table = 'smrod_operator_sessions'
         ordering = ['-created_at']
 
     def __str__(self):

@@ -1,0 +1,197 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.accounts.models import UserProfile
+from apps.devices.models import VSCUDevice
+from apps.geofences.models import Geofence, VehicleGeofenceAssignment
+from apps.security_events.models import SecurityIncident
+
+User = get_user_model()
+API = '/api/v1'
+
+
+def make_device(serial='VSCU-100-0100'):
+    n = VSCUDevice.objects.count() + 1
+    return VSCUDevice.objects.create(serial_number=serial, imei=f'35{n:013d}',
+                                     hardware_uid=f'HW-{serial}', mac_address='00:00:00:00:00:00')
+
+
+class ApiFlowTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.device = make_device()
+
+    def register(self, email='owner@example.com', client=None):
+        c = client or self.client
+        r = c.post(f'{API}/auth/register/', {'email': email, 'password': 'S3cure-pass!',
+                                             'full_name': 'Test Owner'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        c.credentials(HTTP_AUTHORIZATION=f'Bearer {r.data["access"]}')
+        return r.data
+
+    def pair(self, serial=None, plate='AA 1-00001', client=None):
+        c = client or self.client
+        return c.post(f'{API}/me/vehicle/pair/', {
+            'serial_number': serial or self.device.serial_number, 'plate_number': plate,
+            'make': 'Toyota', 'model': 'Vitz'}, format='json')
+
+    def device_client(self):
+        c = APIClient()
+        c.credentials(HTTP_X_DEVICE_KEY=self.device.api_key)
+        return c
+
+    def test_register_login_me_and_logout(self):
+        data = self.register()
+        self.assertEqual(data['user']['role'], 'owner')
+        r = APIClient().post(f'{API}/auth/login/', {'email': 'OWNER@example.com',
+                                                    'password': 'S3cure-pass!'}, format='json')
+        self.assertEqual(r.status_code, 200)
+        bad = APIClient().post(f'{API}/auth/login/', {'email': 'owner@example.com',
+                                                      'password': 'nope'}, format='json')
+        self.assertEqual(bad.status_code, 401)
+        r = self.client.patch(f'{API}/auth/me/', {'phone': '+251900'}, format='json')
+        self.assertEqual(r.data['phone'], '+251900')
+        r = self.client.post(f'{API}/auth/logout/', {'refresh': data['refresh']}, format='json')
+        self.assertEqual(r.status_code, 204)
+        r = APIClient().post(f'{API}/auth/refresh/', {'refresh': data['refresh']}, format='json')
+        self.assertEqual(r.status_code, 401)
+
+    def test_owner_cannot_use_admin_console(self):
+        self.register()
+        self.assertEqual(self.client.get(f'{API}/admin/dashboard/').status_code, 403)
+        self.assertEqual(self.client.get(f'{API}/ai/overview/').status_code, 403)
+        r = APIClient().post(f'{API}/auth/login/?scope=admin', {
+            'email': 'owner@example.com', 'password': 'S3cure-pass!'}, format='json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_pairing_and_isolation(self):
+        self.register()
+        self.assertEqual(self.client.get(f'{API}/me/vehicle/').data, None)
+        lookup = self.client.get(f'{API}/me/devices/lookup/?serial=vscu-100-0100')
+        self.assertTrue(lookup.data['found'])
+        r = self.pair()
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['device']['serial_number'], 'VSCU-100-0100')
+
+        other = APIClient()
+        self.register('other@example.com', client=other)
+        self.assertEqual(self.pair(client=other, plate='AA 2-2').status_code, 400)
+        self.assertEqual(other.get(f'{API}/me/live/').data['vehicle'], None)
+        self.assertEqual(self.pair(serial='NOPE', client=other).status_code, 400)
+
+    def test_command_loop_and_speed_gate(self):
+        self.register()
+        self.pair()
+        dev = self.device_client()
+        r = dev.post(f'{API}/device/telemetry/', {'latitude': 9.0, 'longitude': 38.7,
+                                                  'speed_kmh': 50}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data['paired'])
+
+        r = self.client.post(f'{API}/me/commands/', {'command_type': 'immobilize'}, format='json')
+        self.assertEqual(r.status_code, 400)  # moving at 50 km/h
+
+        dev.post(f'{API}/device/telemetry/', {'speed_kmh': 0}, format='json')
+        r = self.client.post(f'{API}/me/commands/', {'command_type': 'immobilize'}, format='json')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data['status'], 'queued')
+
+        polled = dev.get(f'{API}/device/commands/').data
+        self.assertEqual([c['command'] for c in polled], ['immobilize'])
+        self.assertEqual(dev.get(f'{API}/device/commands/').data, [])
+        r = dev.post(f'{API}/device/commands/{polled[0]["id"]}/ack/',
+                     {'status': 'executed', 'latency_ms': 420}, format='json')
+        self.assertEqual(r.data['status'], 'executed')
+        live = self.client.get(f'{API}/me/live/').data
+        self.assertTrue(live['vehicle']['is_immobilized'])
+        self.assertEqual(live['commands'][0]['status'], 'executed')
+
+        self.assertEqual(APIClient().get(f'{API}/device/commands/').status_code, 401)
+
+    def test_geofence_exit_raises_incident_and_risk(self):
+        self.register()
+        self.pair()
+        dev = self.device_client()
+        dev.post(f'{API}/device/telemetry/', {'latitude': 9.0, 'longitude': 38.7}, format='json')
+        r = self.client.post(f'{API}/me/geofences/', {
+            'name': 'Home', 'center_lat': 9.0, 'center_lng': 38.7, 'radius_meters': 300},
+            format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        dev.post(f'{API}/device/telemetry/', {'latitude': 9.0, 'longitude': 38.71,
+                                              'speed_kmh': 30}, format='json')
+        events = self.client.get(f'{API}/me/events/?status=open').data
+        self.assertEqual(events[0]['event_type'], 'geofence_breach')
+        self.assertGreater(self.client.get(f'{API}/me/risk/').data['current_score'], 0)
+
+        r = self.client.patch(f'{API}/me/events/{events[0]["id"]}/', {'status': 'resolved'},
+                              format='json')
+        self.assertEqual(r.data['status'], 'resolved')
+
+    def test_sos_and_device_event(self):
+        self.register()
+        self.pair()
+        r = self.client.post(f'{API}/me/sos/', {}, format='json')
+        self.assertEqual(r.status_code, 201)
+        r = self.device_client().post(f'{API}/device/events/', {
+            'event_type': 'tampering', 'severity': 'high', 'description': 'OBD unplugged'},
+            format='json')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(SecurityIncident.objects.count(), 2)
+
+
+class AdminApiTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user('ops@example.com', 'ops@example.com', 'S3cure-pass!')
+        UserProfile.objects.create(user=self.admin, email=self.admin.email, full_name='Ops',
+                                   role='operations')
+        self.viewer = User.objects.create_user('view@example.com', 'view@example.com', 'S3cure-pass!')
+        UserProfile.objects.create(user=self.viewer, email=self.viewer.email, full_name='V',
+                                   role='viewer')
+        self.client = APIClient()
+        r = self.client.post(f'{API}/auth/login/?scope=admin', {
+            'email': 'ops@example.com', 'password': 'S3cure-pass!'}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {r.data["access"]}')
+
+    def test_provision_device_vehicle_and_command(self):
+        r = self.client.post(f'{API}/admin/devices/', {
+            'serial_number': 'VSCU-100-9000', 'imei': '359000000009000',
+            'hardware_uid': 'HW-9000', 'mac_address': 'AA:BB:CC:DD:EE:FF'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(len(r.data['api_key']), 48)
+        dev_id = r.data['id']
+        r = self.client.post(f'{API}/admin/vehicles/', {
+            'plate_number': 'AA 9-9000', 'make': 'Isuzu', 'model': 'NPR'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        veh = r.data['id']
+        self.client.patch(f'{API}/admin/devices/{dev_id}/', {'vehicle': veh}, format='json')
+        r = self.client.post(f'{API}/admin/commands/', {'vehicle': veh, 'command_type': 'lock_doors'},
+                             format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        dash = self.client.get(f'{API}/admin/dashboard/').data
+        self.assertEqual(dash['vehicles']['total'], 1)
+        self.assertEqual(dash['commands_24h'], 1)
+        self.assertTrue(self.client.get(f'{API}/admin/audit-logs/').data['count'] >= 3)
+        # Only admins rotate keys or manage users.
+        self.assertEqual(self.client.post(f'{API}/admin/devices/{dev_id}/regenerate-key/').status_code, 403)
+        self.assertEqual(self.client.get(f'{API}/admin/users/').status_code, 403)
+
+    def test_viewer_is_read_only(self):
+        c = APIClient()
+        c.force_authenticate(self.viewer)
+        self.assertEqual(c.get(f'{API}/admin/vehicles/').status_code, 200)
+        r = c.post(f'{API}/admin/vehicles/', {'plate_number': 'X', 'make': 'a', 'model': 'b'},
+                   format='json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_admin_manages_users(self):
+        self.admin.profile.role = 'admin'
+        self.admin.profile.save()
+        r = self.client.post(f'{API}/admin/users/', {
+            'email': 'new@example.com', 'password': 'S3cure-pass!', 'full_name': 'New',
+            'role': 'support'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['role'], 'support')
+        r = self.client.patch(f'{API}/admin/users/{r.data["id"]}/', {'role': 'viewer'}, format='json')
+        self.assertEqual(r.data['role'], 'viewer')

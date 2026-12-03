@@ -1,0 +1,70 @@
+"""Pretends to be a VSCU-100: sends telemetry and executes queued commands.
+
+    python manage.py simulate_device --serial VSCU-100-0001 --interval 3
+
+It talks to the database through the same services the HTTP device API uses,
+so commands sent from the mobile app or admin console go queued → dispatched →
+executed exactly as they would with real hardware.
+"""
+import math
+import random
+import time
+
+from django.core.management.base import BaseCommand, CommandError
+
+from apps.devices.models import VSCUDevice
+
+from ...services import complete_command, ingest_telemetry, vehicle_geofences
+
+
+class Command(BaseCommand):
+    help = 'Simulate a VSCU-100 device (telemetry + command execution).'
+
+    def add_arguments(self, parser):
+        parser.add_argument('--serial', default='VSCU-100-0001')
+        parser.add_argument('--interval', type=float, default=3.0)
+        parser.add_argument('--iterations', type=int, default=0, help='0 = run forever')
+        parser.add_argument('--radius', type=float, default=900, help='Drive loop radius (m)')
+
+    def handle(self, *args, **o):
+        device = VSCUDevice.objects.select_related('vehicle').filter(
+            serial_number__iexact=o['serial']).first()
+        if device is None:
+            raise CommandError(f'No device {o["serial"]}. Run seed_smrod first.')
+        v = device.vehicle
+        # Drive a loop that starts at the vehicle's first geofence (its "home").
+        fence = vehicle_geofences(v).first() if v else None
+        center = (fence.center_lat, fence.center_lng) if fence else (9.0108, 38.7613)
+        angle, n = 0.0, 0
+        self.stdout.write(f'Simulating {device.serial_number}. Ctrl+C to stop.')
+        try:
+            while not o['iterations'] or n < o['iterations']:
+                n += 1
+                device.refresh_from_db()
+                v = device.vehicle
+                immobilized = bool(v and v.is_immobilized)
+                speed = 0.0 if immobilized else max(0.0, 32 + random.uniform(-8, 12))
+                if speed:
+                    angle += speed / 3.6 * o['interval'] / o['radius']
+                lat = center[0] + (o['radius'] / 111_320) * math.sin(angle)
+                lng = center[1] + (o['radius'] / (111_320 * math.cos(math.radians(center[0])))) \
+                    * math.cos(angle) - (o['radius'] / (111_320 * math.cos(math.radians(center[0]))))
+                ingest_telemetry(device, {
+                    'latitude': lat, 'longitude': lng, 'speed_kmh': round(speed, 1),
+                    'heading': (math.degrees(angle) + 90) % 360,
+                    'battery_voltage': round(random.uniform(12.3, 12.8), 2),
+                    'fuel_level': max(5, 68 - n * 0.05), 'battery_level': 90,
+                    'lte_signal_rssi': random.randint(-85, -62), 'gnss_satellites': random.randint(9, 15),
+                })
+                for cmd in device.remote_commands.select_related('vehicle').filter(
+                        status__in=['queued', 'dispatched']).order_by('created_at'):
+                    ok = not (cmd.command_type == 'immobilize' and speed > 5)
+                    if cmd.command_type == 'immobilize' and ok:
+                        speed = 0
+                    complete_command(cmd, 'executed' if ok else 'failed',
+                                     'Done by simulator' if ok else 'Vehicle moving', random.randint(180, 900))
+                    self.stdout.write(f'  {cmd.command_type} → {cmd.status}')
+                self.stdout.write(f'#{n} {lat:.5f},{lng:.5f} {speed:.0f} km/h')
+                time.sleep(o['interval'])
+        except KeyboardInterrupt:
+            pass

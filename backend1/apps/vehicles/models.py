@@ -1,4 +1,5 @@
 import uuid
+from django.conf import settings
 from django.db import models
 
 
@@ -17,16 +18,23 @@ class Vehicle(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     plate_number = models.CharField(max_length=20, unique=True, db_index=True)
-    vin = models.CharField(max_length=17, unique=True)
+    vin = models.CharField(max_length=17, unique=True, null=True, blank=True)
     make = models.CharField(max_length=50)
     model = models.CharField(max_length=50)
-    year = models.PositiveIntegerField()
+    year = models.PositiveIntegerField(null=True, blank=True)
     color = models.CharField(max_length=30, blank=True)
 
     # Owner details
-    owner_name = models.CharField(max_length=120)
-    owner_email = models.EmailField()
-    owner_phone = models.CharField(max_length=30)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='vehicles',
+    )
+    owner_name = models.CharField(max_length=120, blank=True)
+    owner_email = models.EmailField(blank=True)
+    owner_phone = models.CharField(max_length=30, blank=True)
 
     # Operational status
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
@@ -37,6 +45,10 @@ class Vehicle(models.Model):
     last_latitude = models.FloatField(null=True, blank=True)
     last_longitude = models.FloatField(null=True, blank=True)
     last_telemetry_at = models.DateTimeField(null=True, blank=True)
+    is_moving = models.BooleanField(default=False)
+    battery_voltage = models.FloatField(null=True, blank=True)  # vehicle 12 V system
+    fuel_level = models.FloatField(null=True, blank=True)  # percent
+    odometer_km = models.FloatField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

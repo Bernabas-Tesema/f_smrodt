@@ -23,18 +23,51 @@ class RiskScoringEngine:
     WEIGHT_GEOFENCE = 0.20
     WEIGHT_TAMPERING = 0.20
 
+    LOOKBACK_DAYS = 30
+
+    @classmethod
+    def _incident_scores(cls, vehicle):
+        """Returns f(event_types) -> 0..100 from security incidents in the lookback window.
+
+        Open incidents count fully, closed ones at 40 %; each extra incident adds 5.
+        """
+        from apps.security_events.models import SecurityIncident
+
+        since = timezone.now() - timezone.timedelta(days=cls.LOOKBACK_DAYS)
+        rows = list(
+            SecurityIncident.objects.filter(vehicle=vehicle, occurred_at__gte=since)
+            .values_list('event_type', 'status', 'risk_score')
+        )
+
+        def score(types):
+            hits = [r for r in rows if r[0] in types]
+            if not hits:
+                return 0
+            top = max(
+                rs if status in ('new', 'acknowledged', 'investigating') else rs * 0.4
+                for _, status, rs in hits
+            )
+            return int(min(100, top + (len(hits) - 1) * 5))
+
+        return score
+
     @classmethod
     def calculate_vehicle_risk(cls, vehicle) -> VehicleRiskScore:
         """
         Calculates and records the current aggregate risk score for a vehicle.
         """
-        # 1. Theft Factor (0-100)
+        incident_score = cls._incident_scores(vehicle)
+
+        # 1. Theft Factor (0-100): AI theft prediction or unauthorized movement incidents
         recent_theft = AIPrediction.objects.filter(
             vehicle=vehicle,
             prediction_type='theft',
             status__in=['pending', 'acknowledged', 'investigating', 'confirmed']
         ).first()
-        theft_score = recent_theft.risk_score if recent_theft else (10 if vehicle.is_immobilized else 5)
+        theft_score = max(
+            recent_theft.risk_score if recent_theft else 0,
+            incident_score({'unauthorized_movement'}),
+        )
 
         # 2. Crash Factor (0-100)
         recent_crash = AIPrediction.objects.filter(
@@ -42,14 +75,16 @@ class RiskScoringEngine:
             prediction_type='crash',
             status__in=['pending', 'acknowledged', 'investigating', 'confirmed']
         ).first()
-        crash_score = recent_crash.risk_score if recent_crash else 0
+        crash_score = max(
+            recent_crash.risk_score if recent_crash else 0,
+            incident_score({'crash_detected'}),
+        )
 
         # 3. Geofence Factor (0-100)
-        # Baseline estimate based on alerts
-        geofence_score = 45 if vehicle.security_status == 'warning' else (85 if vehicle.security_status == 'critical' and not recent_theft else 10)
+        geofence_score = incident_score({'geofence_breach'})
 
         # 4. Tampering Factor (0-100)
-        tampering_score = 15
+        tampering_score = incident_score({'tampering', 'power_loss', 'device_offline'})
 
         # Weighted calculation
         composite_score = int(

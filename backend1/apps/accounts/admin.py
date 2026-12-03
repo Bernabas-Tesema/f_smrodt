@@ -13,7 +13,7 @@ from .models import (
 class UserProfileAdmin(admin.ModelAdmin):
     list_display = ('full_name', 'email', 'role', 'department', 'is_active', 'last_login_at')
     list_filter = ('role', 'is_active', 'two_factor_enabled')
-    search_fields = ('full_name', 'email', 'supabase_uid')
+    search_fields = ('full_name', 'email', 'phone')
     readonly_fields = ('id', 'created_at', 'updated_at')
 
 

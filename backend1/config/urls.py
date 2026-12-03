@@ -79,7 +79,7 @@ def home(_request):
   <main>
     <h1>SMROD Backend</h1>
     <p>This is the API server for the SMROD / VSCU-100 project.</p>
-    <p>Admin frontend: <strong>f-smrodt.vercel.app</strong></p>
+    <p>Admin console (shadcn/ui) and the VSCU-100 mobile app both use <code>/api/v1/</code> with JWT auth.</p>
     <p>Use the API docs or <code>/api/v1/</code> endpoints — this root page is only a status landing.</p>
     <div class="links">
       <a class="primary" href="/api/docs/">API Docs</a>
@@ -103,6 +103,6 @@ urlpatterns = [
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 
     # API v1 Endpoints
-    path("api/v1/vehicles/", include("apps.vehicles.urls", namespace="vehicles")),
+    path("api/v1/", include("apps.api.urls", namespace="api")),
     path("api/v1/ai/", include("apps.ai_engine.urls", namespace="ai")),
 ]
