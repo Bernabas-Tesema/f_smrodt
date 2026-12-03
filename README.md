@@ -1,119 +1,150 @@
 # SMROD / VSCU-100
 
-Vehicle security platform with three deployable parts:
+AI-powered vehicle security. A VSCU-100 unit in the car reports telemetry to a
+Django backend. Owners use the Flutter app and SMROD staff use the admin console.
+**Django is the only backend.** It handles auth (JWT), data, commands, geofences
+and the AI engine. There is no Supabase.
 
 | Directory | What it is | Typical host |
 |---|---|---|
-| `backend1/` | Django REST API, Celery, Channels | Render |
-| `frontend1/` | React admin console (Vite) | Vercel |
-| `mobile/` | Flutter owner app (VSCU-100) | Android APK / Play Store |
-
-Shared auth uses **Supabase**. Map tiles and location search use **Mapbox**.
-
----
-
-## Repository layout
+| `backend1/` | Django 5 + DRF REST API, JWT auth, AI engine, Celery | Render |
+| `frontend1/` | Admin console – React 19, Vite, Tailwind v4, **shadcn/ui** | Vercel |
+| `mobile_v2/` | Owner app – Flutter, talks to the Django API | Android / iOS / Web |
+| `mobile/` | Legacy Flutter app (still on Supabase, not maintained) | – |
 
 ```
-f_smrodt/
-├── backend1/       # Django API (deploy alone)
-├── frontend1/      # Admin web UI (deploy alone)
-├── mobile/         # Flutter phone app
-├── supabase/       # Auth / SQL helpers
-├── docker-compose.yml
-├── render.yaml
-└── README.md
+phone app (mobile_v2) ─┐                      ┌─ VSCU-100 device (X-Device-Key)
+                       ├─ /api/v1 ─ Django ───┤
+admin (frontend1) ─────┘      JWT             └─ PostgreSQL · Redis/Celery · AI
 ```
 
 ---
 
-## backend1 — Django API
-
-**Path:** `backend1/`
-
-### Local
+## Quick start (local, no Docker)
 
 ```bash
 cd backend1
-python -m venv .venv
-# Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env   # fill secrets
+cp .env.example .env                                # SQLite is used when DATABASE_URL is unset
 python manage.py migrate
-python manage.py runserver
+python manage.py ensure_admin       # staff login (ADMIN_EMAIL / ADMIN_PASSWORD)
+python manage.py seed_smrod         # demo owner, vehicle, devices, geofence
+DEBUG=True python manage.py runserver 0.0.0.0:8000
 ```
 
-Or from repo root with Docker:
+In a second terminal, start a fake VSCU-100 that drives a loop, sends telemetry and
+executes commands from the app and the console:
 
 ```bash
-docker compose up --build
+python manage.py simulate_device --interval 3
 ```
 
-API defaults to `http://localhost:8000`.
+Seeded demo owner: `tewodros@smrod.app` / `Smrod2026!` (or phone `0911 234 567`),
+vehicle `AA 3-B45821`, device `VSCU-100-0001`. Unpaired devices
+`VSCU-100-0002` … `0006` can be paired from the app.
 
-### Deploy on Render
+Tests: `python manage.py test apps.api`
 
-1. Create a **Web Service** from this GitHub repo.
-2. Set **Root Directory** to `backend1`.
-3. Build: `./build.sh`
-4. Start: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
-5. Attach Render **PostgreSQL** and set `DATABASE_URL`.
-6. Set env vars: `SECRET_KEY`, `DEBUG=False`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET`, `CORS_ALLOWED_ORIGINS`.
+### With Docker
 
-`render.yaml` at the repo root already points `rootDir` to `backend1`.
+```bash
+cp .env.example .env
+docker compose up --build                 # Postgres, Redis, Django, Celery
+docker compose --profile demo up          # …plus the device simulator
+```
 
 ---
 
-## frontend1 — Admin web
+## backend1 – Django API
 
-**Path:** `frontend1/`
+Base URL: `/api/v1`
 
-### Local
+| Area | Endpoints | Who |
+|---|---|---|
+| Auth | `auth/register/`, `auth/login/` (email **or phone**), `auth/refresh/`, `auth/logout/`, `auth/me/`, `auth/change-password/`, `auth/password-reset/`, `auth/password-reset/confirm/` | everyone |
+| Owner | `me/live/` (one poll for the app), `me/vehicle/`, `me/vehicle/pair/`, `me/devices/lookup/`, `me/events/`, `me/commands/`, `me/geofences/`, `me/risk/`, `me/sos/` | signed-in owner, scoped to their vehicle |
+| Admin | `admin/dashboard/`, `admin/vehicles/`, `admin/devices/`, `admin/incidents/`, `admin/commands/`, `admin/geofences/`, `admin/users/`, `admin/audit/` | staff roles (writes need operations+) |
+| AI | `ai/…` risk scores, predictions, incident analysis | staff |
+| Device | `device/telemetry/`, `device/events/`, `device/commands/`, `device/commands/<id>/ack/` | VSCU-100, `X-Device-Key` header |
+
+Roles: `owner`, `viewer`, `support`, `operations`, `admin`, `super_admin`.
+
+Commands: `lock_doors`, `unlock_doors`, `start_engine`, `trigger_alarm` (horn &
+lights), `immobilize`, `mobilize`, `diagnostics_ping`, `reboot_device` (staff only).
+They go `queued → dispatched → executed | failed`. Immobilize is refused above
+5 km/h. Start engine is refused while the immobilizer is engaged.
+
+Telemetry fields: location, speed, heading, battery voltage, fuel, odometer,
+cabin and engine temperature, lowest tyre pressure, engine running, plus device
+health (LTE RSSI, GNSS, firmware…). Leaving a geofence or a low battery raises
+an incident automatically.
+
+### Deploy on Render
+
+`render.yaml` sets this up. The steps are:
+
+1. Create a Web Service from this repo with root directory `backend1`.
+2. Use build `./build.sh` and start `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`.
+3. Attach Render PostgreSQL (`DATABASE_URL`).
+4. Set `SECRET_KEY`, `DEBUG=False`, `CORS_ALLOWED_ORIGINS`, `ADMIN_EMAIL`,
+   `ADMIN_PASSWORD`, `PASSWORD_RESET_URL`, and optionally `GEMINI_API_KEY` and
+   the `EMAIL_*` settings.
+5. Run `python manage.py ensure_admin` once from the Render shell.
+
+---
+
+## frontend1 – Admin console (shadcn/ui)
 
 ```bash
 cd frontend1
 npm install
-copy .env.example .env   # fill VITE_* keys
-npm run dev
+cp .env.example .env        # VITE_API_BASE_URL=http://localhost:8000/api/v1
+npm run dev                 # http://localhost:5173
 ```
 
-Runs on Vite (usually `http://localhost:5173`).
+Pages: Dashboard (fleet map, trends), Vehicles, Devices (provisioning and key
+rotation), Incidents, Commands, Geofences, AI, Users and roles, Audit log, and
+password reset. The UI is built from shadcn/ui components in `src/components/ui`,
+with React Query for data and light/dark themes.
 
-### Deploy on Vercel
-
-1. Import this GitHub repo in Vercel.
-2. Set **Root Directory** to `frontend1`.
-3. Framework: Vite.
-4. Build: `npm run build`
-5. Output: `dist`
-6. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL` (your Render API URL).
+**Vercel:** the root `vercel.json` builds `frontend1`. Set `VITE_API_BASE_URL` to
+your Render URL, e.g. `https://smrod-backend.onrender.com/api/v1`.
 
 ---
 
-## mobile — Flutter app (VSCU-100)
-
-**Path:** `mobile/`
-
-### Local
+## mobile_v2 – Owner app (Flutter)
 
 ```bash
-cd mobile
+cd mobile_v2
 flutter pub get
-flutter run
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1   # Android emulator
 ```
 
-### Release APK
+| Define | Default | Meaning |
+|---|---|---|
+| `API_BASE_URL` | `http://localhost:8000/api/v1` | Django API |
+| `POLL_SECONDS` | `5` | how often `me/live/` is polled |
 
-```bash
-cd mobile
-flutter build apk --release
-```
+Screens:
+- Brand / welcome page
+- Onboarding
+- Login (email or phone), Sign up
+- Device pairing
+- Home
+- Track (map)
+- Security center and alerts
+- Remote control: lock, unlock, start engine, locate, plus immobilize and more
+- Vehicle health with a diagnostics report
+- AI insights
+- Geofences
+- Command history
+- Profile and settings
 
-APK output:
+Tokens are kept in secure storage and refreshed automatically. "Explore demo"
+runs the app offline with sample data.
 
-`mobile/build/app/outputs/flutter-apk/app-release.apk`
-
-Update the app’s API / Supabase URLs before production builds.
+Release APK: `flutter build apk --release --dart-define=API_BASE_URL=https://<your-api>/api/v1`
 
 ---
 
@@ -121,16 +152,13 @@ Update the app’s API / Supabase URLs before production builds.
 
 | Variable | Used by |
 |---|---|
-| `SUPABASE_URL` / `SUPABASE_JWT_SECRET` | backend1 |
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | frontend1 |
-| `VITE_API_BASE_URL` | frontend1 → backend1 |
-| `DATABASE_URL` | backend1 on Render |
-| `SECRET_KEY` / `DEBUG` | backend1 |
+| `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` | backend1 |
+| `DATABASE_URL` (or `DB_*`) | backend1 |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | backend1 `ensure_admin` |
+| `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS` | backend1 |
+| `PASSWORD_RESET_URL`, `EMAIL_*` | backend1 password reset emails |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY` | backend1 AI engine (optional) |
+| `VITE_API_BASE_URL` | frontend1 |
+| `API_BASE_URL`, `POLL_SECONDS` (dart-define) | mobile_v2 |
 
-See root `.env.example` and `backend1/.env.example`.
-
----
-
-## Why three folders?
-
-Frontend and backend deploy on different hosts (Vercel vs Render). The phone app is built separately. Keeping `frontend1`, `backend1`, and `mobile` isolated makes each deploy root clear and avoids mixing Node, Python, and Flutter build tools.
+See `.env.example`, `backend1/.env.example` and `frontend1/.env.example`.
