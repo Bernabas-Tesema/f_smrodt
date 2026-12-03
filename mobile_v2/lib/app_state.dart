@@ -348,19 +348,20 @@ class AppState extends ChangeNotifier {
     if (demo) {
       await Future.delayed(const Duration(milliseconds: 1200));
       return AiAnalysis(
-        summary: 'Demo analysis for "${e.title}". The VSCU-100 correlated GNSS position, '
-            'IMU vibration and ignition state to rule out a sensor false positive.',
-        rootCause: 'Vehicle disturbed while parked; no ignition detected.',
+        summary: 'Sample analysis for "${e.title}". Sign in with a real account to analyse '
+            'your own incidents.',
+        rootCause: e.description ?? 'Not available in demo mode.',
         steps: const [
-          'Check the live camera or ask someone nearby to inspect the vehicle.',
-          'Keep the immobilizer engaged until you reach the vehicle.',
-          'Contact SMROD support if movement continues.',
+          'Check who has the vehicle.',
+          'Follow it live on the Track tab.',
+          'Immobilize from Remote Control if you did not authorise this trip.',
         ],
-        model: 'demo',
+        provider: 'smrod-rules',
+        fallbackReason: 'Demo mode – no server connected',
       );
     }
     final a = await _backend.analyzeEvent(e.id);
-    if (a.model != null) aiModel = a.model;
+    aiModel = a.sourceLabel;
     return a;
   }
 

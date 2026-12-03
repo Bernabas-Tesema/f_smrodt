@@ -302,9 +302,21 @@ class AIEventInvestigationView(APIView):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Execute investigation synthesis
+        from apps.security_events.models import SecurityIncident
+        from .incident_analysis import build_incident_context
+        incident = SecurityIncident.objects.select_related('vehicle').filter(pk=event_id).first() \
+            if _is_uuid(event_id) else None
+        if incident is None:
+            return Response({'detail': 'Incident not found.'}, status=status.HTTP_404_NOT_FOUND)
         res = AIIntelligenceService.execute_with_failover(
-            'generate_incident_summary',
-            event_data={'id': event_id, 'eventType': request.data.get('eventType', 'unauthorized_movement')}
-        )
+            'generate_incident_summary', event_data=build_incident_context(incident))
         return Response(res)
+
+
+def _is_uuid(value) -> bool:
+    import uuid
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False

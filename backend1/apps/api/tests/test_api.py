@@ -239,3 +239,69 @@ class MockupFeatureTests(ApiTestBase):
         Vehicle.objects.update(is_immobilized=True)
         r = self.client.post(f'{API}/me/commands/', {'command_type': 'start_engine'}, format='json')
         self.assertEqual(r.status_code, 400)
+
+
+class IncidentAnalysisTests(ApiTestBase):
+    """The owner's "Analyze with AI" uses Gemini when configured, rules otherwise."""
+
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.pair()
+        r = self.device_client().post(f'{API}/device/events/', {
+            'event_type': 'geofence_breach', 'severity': 'high',
+            'description': 'Vehicle left "Home" at 40 km/h.'}, format='json')
+        self.incident_id = r.data['id']
+        self.url = f'{API}/me/events/{self.incident_id}/analyze/'
+
+    def test_rules_without_api_key(self):
+        from unittest import mock
+        with mock.patch.dict('os.environ', {'GEMINI_API_KEY': ''}):
+            r = self.client.post(self.url)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data['provider'], 'smrod-rules')
+        self.assertIn('AA 1-00001', r.data['executive_summary'])
+        self.assertIn('Vehicle left "Home" at 40 km/h', r.data['executive_summary'])
+        self.assertTrue(r.data['recommended_next_steps'])
+        self.assertIsNone(r.data['confidence'])
+
+    def test_gemini_with_api_key(self):
+        import json
+        from unittest import mock
+        reply = mock.Mock(status_code=200)
+        reply.raise_for_status = mock.Mock()
+        reply.json.return_value = {
+            'candidates': [{'content': {'parts': [{'text': json.dumps({
+                'executive_summary': 'The car left Home.',
+                'root_cause_hypothesis': 'Planned trip or misuse.',
+                'recommended_next_steps': ['Call the driver', 'Track it'],
+                'confidence': 0.7})}]}}],
+            'usageMetadata': {'totalTokenCount': 420},
+        }
+        with mock.patch.dict('os.environ', {'GEMINI_API_KEY': 'test-key'}), \
+                mock.patch('apps.ai_engine.providers.gemini_provider.requests.post',
+                           return_value=reply) as post:
+            r = self.client.post(self.url)
+        self.assertEqual(r.data['provider'], 'gemini')
+        self.assertEqual(r.data['executive_summary'], 'The car left Home.')
+        self.assertEqual(r.data['confidence'], 0.7)
+        prompt = post.call_args.kwargs['json']['contents'][0]['parts'][0]['text']
+        self.assertIn('geofence_breach', prompt)
+        self.assertIn('AA 1-00001', prompt)
+
+    def test_gemini_failure_falls_back_to_rules(self):
+        from unittest import mock
+
+        import requests
+        with mock.patch.dict('os.environ', {'GEMINI_API_KEY': 'test-key'}), \
+                mock.patch('apps.ai_engine.providers.gemini_provider.requests.post',
+                           side_effect=requests.ConnectionError('down')):
+            r = self.client.post(self.url)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['provider'], 'smrod-rules')
+        self.assertIn('could not be reached', r.data['fallback_reason'])
+
+    def test_other_owners_cannot_analyze(self):
+        other = APIClient()
+        self.register('x@example.com', client=other)
+        self.assertEqual(other.post(self.url).status_code, 404)

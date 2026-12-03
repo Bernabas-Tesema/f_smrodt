@@ -2,6 +2,7 @@ import os
 import time
 from typing import Dict, Any, List
 from .base import BaseAIProvider
+from ..incident_analysis import rule_based_analysis
 
 
 class AnthropicProvider(BaseAIProvider):
@@ -57,23 +58,20 @@ class AnthropicProvider(BaseAIProvider):
             "latency_ms": int((time.time() - start_time) * 1000) or 350
         }
 
+    # Only Gemini is wired to a real API. Until this provider is, it says so
+    # instead of returning canned text.
     def generate_incident_summary(self, event_data: Dict[str, Any], vehicle_profile: Dict[str, Any] = None) -> Dict[str, Any]:
-        return {
-            "provider": "anthropic",
-            "model_version": self.model_name,
-            "executive_summary": "Claude reasoning: High correlation between sudden acceleration drop and loss of peripheral telemetry.",
-            "root_cause_hypothesis": "External collision impact detected during transit.",
-            "recommended_next_steps": ["Operator callback confirmation", "Initiate insurance claim draft"],
-            "confidence": 0.95,
-            "latency_ms": 330
-        }
+        res = rule_based_analysis(event_data)
+        res['fallback_reason'] = 'Anthropic analysis is not connected yet'
+        return res
 
     def test_connection(self) -> Dict[str, Any]:
         return {
             "provider": "anthropic",
             "model": self.model_name,
-            "is_healthy": True,
-            "status": "connected",
-            "latency_ms": 310,
-            "api_key_configured": bool(self.api_key)
+            "is_healthy": False,
+            "status": "not_implemented",
+            "latency_ms": 0,
+            "api_key_configured": bool(self.api_key),
+            "detail": "Anthropic is not connected yet. Use Gemini (GEMINI_API_KEY).",
         }

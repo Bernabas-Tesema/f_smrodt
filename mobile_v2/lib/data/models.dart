@@ -351,17 +351,36 @@ class AiAnalysis {
     required this.rootCause,
     required this.steps,
     this.model,
+    this.provider,
+    this.confidence,
+    this.fallbackReason,
   });
   final String summary;
   final String rootCause;
   final List<String> steps;
   final String? model;
+  final String? provider; // "gemini" or "smrod-rules"
+  final double? confidence;
+  final String? fallbackReason;
+
+  bool get byModel => provider != null && provider != 'smrod-rules';
+
+  /// "Gemini · gemini-2.5-flash · 82% confidence" or "SMROD rules".
+  String get sourceLabel {
+    if (!byModel) return 'SMROD rule-based analysis';
+    final name = '${provider![0].toUpperCase()}${provider!.substring(1)}';
+    final c = confidence == null ? '' : ' · ${(confidence! * 100).round()}% confidence';
+    return '$name · ${model ?? ''}$c';
+  }
 
   factory AiAnalysis.fromJson(Map<String, dynamic> j) => AiAnalysis(
         summary: '${j['executive_summary'] ?? ''}',
         rootCause: '${j['root_cause_hypothesis'] ?? ''}',
         steps: ((j['recommended_next_steps'] as List?) ?? const []).map((e) => '$e').toList(),
         model: j['model_version']?.toString(),
+        provider: j['provider']?.toString(),
+        confidence: _d(j['confidence']),
+        fallbackReason: j['fallback_reason']?.toString(),
       );
 }
 

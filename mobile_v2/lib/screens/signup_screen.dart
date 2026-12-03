@@ -79,7 +79,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Center(child: LogoBadge(size: 110)),
+                        const Center(child: SmrodBadge(size: 120)),
                         const SizedBox(height: 20),
                         const Text('Create Account',
                             textAlign: TextAlign.center,

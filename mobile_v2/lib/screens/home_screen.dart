@@ -22,6 +22,20 @@ class HomeScreen extends StatelessWidget {
           builder: (context, _) {
             final v = s.vehicle;
             final battery = v?.batteryPercent;
+            // A unit that is not reporting cannot vouch for the vehicle.
+            final offline = v != null && !v.online && !s.demo;
+            final title = offline
+                ? 'Device Offline'
+                : (s.secure ? 'Vehicle Secure' : 'Check Your Vehicle');
+            final subtitle = offline
+                ? (v.updatedAt == null
+                    ? 'Waiting for the first report from your VSCU-100'
+                    : 'Last report ${timeAgo(v.updatedAt).toLowerCase()}')
+                : s.secure
+                    ? (s.openIncidents.isEmpty
+                        ? 'All systems normal'
+                        : '${s.openIncidents.length} minor alert(s) open')
+                    : '${s.openIncidents.length} open incident(s)';
             return RefreshIndicator(
               color: AppColors.greenBright,
               onRefresh: s.refresh,
@@ -45,9 +59,11 @@ class HomeScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 16),
                   Center(
-                    child: s.secure
-                        ? const ProtectedBadge()
-                        : const ProtectedBadge(label: 'Attention needed', warning: true),
+                    child: offline
+                        ? const ProtectedBadge(label: 'Not reporting', warning: true)
+                        : s.secure
+                            ? const ProtectedBadge()
+                            : const ProtectedBadge(label: 'Attention needed', warning: true),
                   ),
                   const SizedBox(height: 8),
                   const CarHero(height: 230),
@@ -69,8 +85,14 @@ class HomeScreen extends StatelessWidget {
                             border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                           ),
                           child: Icon(
-                              s.secure ? Icons.verified_user_rounded : Icons.gpp_maybe_rounded,
-                              color: s.secure ? AppColors.greenBright : AppColors.amber,
+                              offline
+                                  ? Icons.cloud_off_rounded
+                                  : (s.secure
+                                      ? Icons.verified_user_rounded
+                                      : Icons.gpp_maybe_rounded),
+                              color: s.secure && !offline
+                                  ? AppColors.greenBright
+                                  : AppColors.amber,
                               size: 38),
                         ),
                         const SizedBox(width: 16),
@@ -78,15 +100,10 @@ class HomeScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(s.secure ? 'Vehicle Secure' : 'Check Your Vehicle',
+                              Text(title,
                                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                               const SizedBox(height: 4),
-                              Text(
-                                  s.secure
-                                      ? (s.openIncidents.isEmpty
-                                          ? 'All systems normal'
-                                          : '${s.openIncidents.length} minor alert(s) open')
-                                      : '${s.openIncidents.length} open incident(s)',
+                              Text(subtitle,
                                   style: const TextStyle(
                                       color: AppColors.textSecondary, fontSize: 15)),
                             ],

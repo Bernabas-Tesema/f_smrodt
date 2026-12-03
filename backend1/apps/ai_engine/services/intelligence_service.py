@@ -1,6 +1,9 @@
 import time
 import logging
 from typing import Dict, Any, Optional
+from django.db.models import F
+
+from ..incident_analysis import RULES_PROVIDER
 from ..models import AIProviderConfig, AIInferenceLog
 from ..providers.gemini_provider import GeminiProvider
 from ..providers.openai_provider import OpenAIProvider
@@ -50,6 +53,8 @@ class AIIntelligenceService:
         """
         Persists operational metadata to AIInferenceLog and updates provider metrics.
         """
+        if provider == RULES_PROVIDER:
+            return  # rule-based answers are not model usage
         try:
             AIInferenceLog.objects.create(
                 provider=provider,
@@ -67,7 +72,7 @@ class AIIntelligenceService:
             
             # Increment provider cumulative counters
             AIProviderConfig.objects.filter(provider=provider).update(
-                total_tokens_used=AIProviderConfig.objects.filter(provider=provider).values_list('total_tokens_used', flat=True).first() or 0 + tokens_used
+                total_tokens_used=F('total_tokens_used') + tokens_used
             )
         except Exception as e:
             logger.error(f"Failed to record AI inference log: {e}")
@@ -85,7 +90,7 @@ class AIIntelligenceService:
             res = method(*args, **kwargs)
             cls.log_inference(
                 provider=res.get('provider', 'gemini'),
-                model=res.get('model_version', 'gemini-2.5-flash'),
+                model=res.get('model_version', primary.model_name),
                 endpoint=method_name,
                 tokens_used=res.get('tokens_used', 300),
                 latency_ms=res.get('latency_ms', int((time.time() - start) * 1000)),
@@ -100,8 +105,8 @@ class AIIntelligenceService:
                 method = getattr(fallback, method_name)
                 res = method(*args, **kwargs)
                 cls.log_inference(
-                    provider='gemini',
-                    model='gemini-2.5-flash-fallback',
+                    provider=res.get('provider', 'gemini'),
+                    model=res.get('model_version', 'gemini-2.5-flash'),
                     endpoint=method_name,
                     tokens_used=res.get('tokens_used', 250),
                     latency_ms=int((time.time() - start) * 1000),

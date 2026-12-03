@@ -80,6 +80,22 @@ cabin and engine temperature, lowest tyre pressure, engine running, plus device
 health (LTE RSSI, GNSS, firmware…). Leaving a geofence or a low battery raises
 an incident automatically.
 
+### AI incident analysis
+
+"Analyze with AI" in the app and the admin console sends the incident to the
+backend. The backend adds what it knows: the incident, the vehicle's current
+speed, engine, immobilizer and battery, and how often this has happened in the
+last 7 days.
+
+- With `GEMINI_API_KEY` set, **Gemini** (`gemini-2.5-flash` by default; the model
+  can be changed in AI provider settings) writes the summary, likely cause and
+  next steps.
+- Without a key, or if the call fails, the analysis is built by rules from the
+  same facts. It is labelled "SMROD rule-based analysis" in the app, so it is
+  never presented as model output.
+- The risk score, theft and crash checks are deterministic rules.
+- OpenAI and Anthropic appear in the provider settings but are not connected yet.
+
 ### Deploy on Render
 
 `render.yaml` sets this up. The steps are:

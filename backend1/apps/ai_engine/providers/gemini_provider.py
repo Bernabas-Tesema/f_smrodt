@@ -3,7 +3,10 @@ import time
 import json
 import logging
 from typing import Dict, Any, List
+import requests
+
 from .base import BaseAIProvider
+from ..incident_analysis import RULES_MODEL, RULES_PROVIDER, rule_based_analysis
 
 logger = logging.getLogger('smrod.ai.gemini')
 
@@ -14,7 +17,7 @@ class GeminiProvider(BaseAIProvider):
     Uses Gemini 2.5 Flash for high-speed, cost-effective telemetry reasoning.
     """
 
-    def __init__(self, model_name: str = 'gemini-2.5-flash', api_key: str = None, timeout_seconds: int = 6):
+    def __init__(self, model_name: str = 'gemini-2.5-flash', api_key: str = None, timeout_seconds: int = 20):
         resolved_key = api_key or os.getenv('GEMINI_API_KEY')
         super().__init__(model_name=model_name, api_key=resolved_key, timeout_seconds=timeout_seconds)
 
@@ -72,16 +75,16 @@ class GeminiProvider(BaseAIProvider):
         latency_ms = int((time.time() - start_time) * 1000) or 180
 
         return {
-            "provider": "gemini",
-            "model_version": self.model_name,
+            "provider": RULES_PROVIDER,
+            "model_version": RULES_MODEL,
             "theft_probability": round(risk_score / 100.0, 2),
             "risk_score": risk_score,
             "risk_level": risk_level,
             "theft_modality": modality,
             "explanation": explanation,
             "recommended_actions": actions,
-            "tokens_used": 340,
-            "cost_usd": 0.00008,
+            "tokens_used": 0,
+            "cost_usd": 0.0,
             "latency_ms": latency_ms
         }
 
@@ -131,55 +134,106 @@ class GeminiProvider(BaseAIProvider):
         latency_ms = int((time.time() - start_time) * 1000) or 210
 
         return {
-            "provider": "gemini",
-            "model_version": self.model_name,
+            "provider": RULES_PROVIDER,
+            "model_version": RULES_MODEL,
             "crash_confidence": confidence,
             "severity_assessment": severity,
             "plausibility_analysis": analysis,
             "recommended_emergency_response": response,
-            "tokens_used": 285,
-            "cost_usd": 0.00007,
+            "tokens_used": 0,
+            "cost_usd": 0.0,
             "latency_ms": latency_ms
         }
+
+    # ------------------------------------------------------------ Gemini API
+
+    API_ROOT = 'https://generativelanguage.googleapis.com/v1beta'
+
+    def _generate_json(self, prompt: str) -> tuple[Dict[str, Any], int]:
+        """Calls Gemini generateContent and returns (parsed JSON, total tokens)."""
+        r = requests.post(
+            f'{self.API_ROOT}/models/{self.model_name}:generateContent',
+            headers={'x-goog-api-key': self.api_key, 'Content-Type': 'application/json'},
+            json={
+                'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
+                'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.3},
+            },
+            timeout=self.timeout_seconds,
+        )
+        r.raise_for_status()
+        body = r.json()
+        text = body['candidates'][0]['content']['parts'][0]['text']
+        tokens = int((body.get('usageMetadata') or {}).get('totalTokenCount') or 0)
+        return json.loads(text), tokens
 
     def generate_incident_summary(
         self,
         event_data: Dict[str, Any],
         vehicle_profile: Dict[str, Any] = None
     ) -> Dict[str, Any]:
-        start_time = time.time()
-        event_type = event_data.get('eventType', 'unauthorized_movement')
-        plate = event_data.get('vehiclePlate', 'TARGET_VEHICLE')
-        
-        summary = (
-            f"Automated AI synthesis for event '{event_type}' on vehicle {plate}. "
-            "Correlated GNSS drift, LTE tower handoff timing, and IMU shock vector to eliminate sensor false-positive."
-        )
-        recommendations = [
-            "Conduct operator audio/telemetry challenge.",
-            "Verify remote immobilization readiness (ensure vehicle is below 5 km/h safety threshold).",
-            "Archive full 60-second telemetry blackbox slice to compliance vault."
-        ]
+        """Analyses an incident context (see incident_analysis.build_incident_context).
 
-        return {
-            "provider": "gemini",
-            "model_version": self.model_name,
-            "executive_summary": summary,
-            "root_cause_hypothesis": "Perimeter boundary breach coupled with unauthorized ignition attempt.",
-            "recommended_next_steps": recommendations,
-            "confidence": 0.93,
-            "latency_ms": int((time.time() - start_time) * 1000) or 195
-        }
+        Uses Gemini when GEMINI_API_KEY is set; otherwise, or when the call fails,
+        returns the rule-based analysis, clearly labelled as such.
+        """
+        start_time = time.time()
+        if not self.api_key:
+            res = rule_based_analysis(event_data)
+            res['fallback_reason'] = 'GEMINI_API_KEY is not set'
+            res['latency_ms'] = int((time.time() - start_time) * 1000)
+            return res
+
+        prompt = (
+            "You are the security analyst inside SMROD, a vehicle anti-theft system. The vehicle "
+            "has a VSCU-100 unit that reports GPS, speed, battery, engine and tamper data. Analyse "
+            "the incident below for the vehicle owner. Use only the facts given; do not invent "
+            "sensor readings. Be concrete and brief. The app can lock/unlock doors, sound the horn "
+            "and lights, start the engine, immobilize the engine (only below 5 km/h), manage "
+            "geofences, track live and send SOS.\n\n"
+            "Reply as JSON with exactly these keys:\n"
+            '  "executive_summary": 2-3 sentences on what happened and the current state,\n'
+            '  "root_cause_hypothesis": 1-2 sentences on the most likely cause,\n'
+            '  "recommended_next_steps": 3-5 short imperative steps for the owner,\n'
+            '  "confidence": number between 0 and 1.\n\n'
+            f"Incident:\n{json.dumps(event_data, default=str, indent=1)}"
+        )
+        try:
+            data, tokens = self._generate_json(prompt)
+            steps = [str(x) for x in (data.get('recommended_next_steps') or []) if str(x).strip()]
+            if not data.get('executive_summary') or not steps:
+                raise ValueError('Gemini returned an incomplete analysis')
+            conf = data.get('confidence')
+            return {
+                'provider': 'gemini',
+                'model_version': self.model_name,
+                'executive_summary': str(data['executive_summary']),
+                'root_cause_hypothesis': str(data.get('root_cause_hypothesis') or ''),
+                'recommended_next_steps': steps[:6],
+                'confidence': max(0.0, min(1.0, float(conf))) if isinstance(conf, (int, float)) else None,
+                'tokens_used': tokens,
+                'latency_ms': int((time.time() - start_time) * 1000),
+            }
+        except Exception as err:  # network, quota, bad JSON – never break the app
+            logger.warning('Gemini incident analysis failed, using rules: %s', err)
+            res = rule_based_analysis(event_data)
+            res['fallback_reason'] = 'The AI model could not be reached'
+            res['latency_ms'] = int((time.time() - start_time) * 1000)
+            return res
 
     def test_connection(self) -> Dict[str, Any]:
+        """Really checks the key and model against the Gemini API."""
         start = time.time()
-        # Simulated handshake ping to Gemini model
-        latency = int((time.time() - start) * 1000) + 120
-        return {
-            "provider": "gemini",
-            "model": self.model_name,
-            "is_healthy": True,
-            "status": "connected",
-            "latency_ms": latency,
-            "api_key_configured": bool(self.api_key)
-        }
+        base = {'provider': 'gemini', 'model': self.model_name,
+                'api_key_configured': bool(self.api_key)}
+        if not self.api_key:
+            return {**base, 'is_healthy': False, 'status': 'no_api_key', 'latency_ms': 0,
+                    'detail': 'Set GEMINI_API_KEY on the server to enable Gemini analysis.'}
+        try:
+            r = requests.get(f'{self.API_ROOT}/models/{self.model_name}',
+                             headers={'x-goog-api-key': self.api_key}, timeout=self.timeout_seconds)
+            ok = r.status_code == 200
+            return {**base, 'is_healthy': ok, 'status': 'connected' if ok else f'http_{r.status_code}',
+                    'latency_ms': max(1, int((time.time() - start) * 1000))}
+        except requests.RequestException as err:
+            return {**base, 'is_healthy': False, 'status': 'unreachable', 'detail': str(err),
+                    'latency_ms': max(1, int((time.time() - start) * 1000))}

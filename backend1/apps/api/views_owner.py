@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.ai_engine.incident_analysis import build_incident_context
 from apps.ai_engine.serializers import VehicleRiskScoreSerializer
 from apps.ai_engine.services.intelligence_service import AIIntelligenceService
 from apps.ai_engine.services.risk_scoring import RiskScoringEngine
@@ -160,17 +161,7 @@ class AnalyzeEventView(OwnerView):
         v = require_vehicle(request.user)
         incident = get_object_or_404(v.security_incidents.all(), pk=pk)
         result = AIIntelligenceService.execute_with_failover(
-            'generate_incident_summary',
-            event_data={
-                'id': str(incident.id),
-                'eventType': incident.event_type,
-                'severity': incident.severity,
-                'description': incident.description,
-                'vehiclePlate': v.plate_number,
-                'occurredAt': incident.occurred_at.isoformat(),
-                'telemetry': incident.telemetry_snapshot,
-            },
-        )
+            'generate_incident_summary', event_data=build_incident_context(incident))
         return Response(result)
 
 

@@ -253,7 +253,7 @@ class AiDetailsScreen extends StatelessWidget {
                   if (s.aiModel != null && s.aiModel!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: Text('AI engine · ${s.aiModel}',
+                      child: Text('Last analysis: ${s.aiModel}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                     ),
@@ -403,11 +403,22 @@ Future<void> showAnalysis(BuildContext context, SecurityEvent e) {
                       Expanded(child: Text(step, style: const TextStyle(height: 1.4))),
                     ]),
                   ),
-                if (snap.data!.model != null) ...[
-                  const SizedBox(height: 14),
-                  Text('Model: ${snap.data!.model}',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                ],
+                const SizedBox(height: 16),
+                Row(children: [
+                  Icon(snap.data!.byModel ? Icons.auto_awesome_rounded : Icons.rule_rounded,
+                      size: 16, color: AppColors.textMuted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(snap.data!.sourceLabel,
+                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                  ),
+                ]),
+                if (snap.data!.fallbackReason != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, left: 22),
+                    child: Text(snap.data!.fallbackReason!,
+                        style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                  ),
               ],
             ],
           );

@@ -93,13 +93,19 @@ class TestAIEngineIntelligence(unittest.TestCase):
 
     def test_provider_connection_test(self):
         """
-        Verify live connection test returns health status and latency.
+        Without a key the connection test says so; with a key it really calls the API.
         """
-        provider = GeminiProvider()
-        ping = provider.test_connection()
+        from unittest import mock
+        ping = GeminiProvider(api_key='').test_connection()
+        self.assertFalse(ping['is_healthy'])
+        self.assertEqual(ping['status'], 'no_api_key')
+
+        ok = mock.Mock(status_code=200)
+        with mock.patch('apps.ai_engine.providers.gemini_provider.requests.get', return_value=ok) as get:
+            ping = GeminiProvider(api_key='test-key').test_connection()
         self.assertTrue(ping['is_healthy'])
         self.assertEqual(ping['status'], 'connected')
-        self.assertGreater(ping['latency_ms'], 0)
+        self.assertEqual(get.call_args.kwargs['headers']['x-goog-api-key'], 'test-key')
 
 
 if __name__ == '__main__':

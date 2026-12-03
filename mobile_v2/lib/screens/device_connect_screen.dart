@@ -199,7 +199,7 @@ class _DeviceConnectScreenState extends State<DeviceConnectScreen> {
           ),
           const SizedBox(height: 22),
           AppTextField(
-            hint: 'Device ID (e.g. VSCU-7F3A-21C9)',
+            hint: 'Device ID (e.g. VSCU-100-0001)',
             icon: Icons.qr_code_2_rounded,
             controller: _deviceId,
             textInputAction: TextInputAction.done,
@@ -409,9 +409,13 @@ class _DeviceConnectScreenState extends State<DeviceConnectScreen> {
           child: Column(children: [
             _kv('Device ID', v?.deviceId ?? _id),
             _kv('Vehicle', v?.plateNumber ?? '-'),
-            _kv('Record', v?.id ?? '-'),
-            _kv('Status', (v?.online ?? true) ? 'Online' : 'Offline',
-                valueColor: AppColors.greenBright),
+            _kv('Vehicle model', v?.displayName ?? '-'),
+            _kv(
+                'Status',
+                (v?.online ?? false)
+                    ? 'Online'
+                    : 'Waiting for first report',
+                valueColor: (v?.online ?? false) ? AppColors.greenBright : AppColors.amber),
           ]),
         ),
         const SizedBox(height: 28),
