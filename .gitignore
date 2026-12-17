@@ -1,0 +1,30 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Backend
+backend1/.venv/
+backend1/staticfiles/
+backend1/db.sqlite3
+**/__pycache__/
+*.pyc
+
+# Mobile / Flutter
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/.pub-cache/
+mobile/ios/Pods/
+mobile/android/.gradle/
+mobile/android/local.properties
+
+# Frontend
+frontend1/node_modules/
+frontend1/dist/
