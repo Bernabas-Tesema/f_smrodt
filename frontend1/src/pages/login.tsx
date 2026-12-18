@@ -1,16 +1,12 @@
 import { useState } from 'react'
 import {
   ArrowRight,
-  BrainCircuit,
   Eye,
   EyeOff,
   Loader2,
   Lock,
-  LockKeyhole,
   Mail,
-  Radar,
   ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -20,29 +16,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-
-const CAPABILITIES = [
-  {
-    icon: Radar,
-    title: 'Live Fleet Telemetry',
-    desc: 'Real-time GPS tracking, speed & device health across every unit.',
-  },
-  {
-    icon: BrainCircuit,
-    title: 'AI Threat & Crash Analysis',
-    desc: 'Automated risk scoring, crash alerts & emergency dispatch.',
-  },
-  {
-    icon: LockKeyhole,
-    title: '5 km/h Safety Gate',
-    desc: 'Remote engine immobilization with built-in motion protection.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Zero-Trust Audit Trail',
-    desc: 'Role-based staff access with full command & action logging.',
-  },
-]
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -79,7 +52,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative grid min-h-svh overflow-hidden bg-[#060b10] text-slate-100 lg:grid-cols-12">
+    <div className="relative flex min-h-svh items-center justify-center overflow-hidden bg-[#060b10] p-6 text-slate-100">
       {/* Ambient cyber-security background glows & subtle grid */}
       <div className="pointer-events-none fixed inset-0">
         <div className="absolute -top-40 -left-40 size-[34rem] rounded-full bg-emerald-500/15 blur-[130px]" />
@@ -94,85 +67,24 @@ export function LoginPage() {
         />
       </div>
 
-      {/* Left Showcase Panel */}
-      <div className="relative hidden flex-col justify-between border-r border-white/10 p-10 xl:p-14 lg:col-span-7 lg:flex">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="relative">
+      {/* Single Centered Sign-In Box */}
+      <div className="relative w-full max-w-md">
+        <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-950/80 p-7 shadow-[0_24px_80px_-15px_rgba(16,185,129,0.25)] backdrop-blur-xl sm:p-9">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400" />
+
+          <div className="mb-7 flex flex-col items-center text-center">
+            <div className="relative mb-4">
               <div className="absolute -inset-1 rounded-full bg-emerald-500/35 blur-md" />
-              <img src="/logo.png" alt="VSCU100" className="relative size-12 rounded-full border border-emerald-400/40 object-cover" />
+              <img src="/logo.png" alt="VSCU100" className="relative size-14 rounded-full border border-emerald-400/40 object-cover" />
             </div>
-            <div>
-              <div className="text-xl font-extrabold tracking-wide italic text-white">VSCU100</div>
-              <div className="text-xs font-medium tracking-wider text-emerald-400/90 uppercase">
-                Operations Command Console
-              </div>
-            </div>
-          </div>
-
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-            <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
-            System Online
-          </div>
-        </div>
-
-        <div className="my-auto max-w-xl space-y-8 py-8">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
-              AI-Powered Vehicle Security Platform
-            </div>
-            <h1 className="text-4xl leading-[1.12] font-bold tracking-tight text-white xl:text-5xl">
-              Command your fleet with{' '}
-              <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">
-                real-time intelligence.
-              </span>
-            </h1>
-            <p className="max-w-lg text-sm leading-relaxed text-slate-400">
-              Monitor live vehicle telemetry, investigate AI-scored security incidents, and execute protected remote commands from one unified console.
+            <span className="mb-1.5 text-xs font-semibold tracking-widest text-emerald-400 uppercase">
+              VSCU100 Staff Portal
+            </span>
+            <h2 className="text-2xl font-bold tracking-tight text-white">Welcome back</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Sign in with your administrator credentials.
             </p>
           </div>
-
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {CAPABILITIES.map(({ icon: Icon, title, desc }) => (
-              <div
-                key={title}
-                className="group rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-md transition duration-200 hover:border-emerald-400/35 hover:bg-white/[0.06]"
-              >
-                <div className="mb-2.5 inline-flex size-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/25">
-                  <Icon className="size-4.5" />
-                </div>
-                <div className="text-sm font-semibold text-white">{title}</div>
-                <div className="mt-1 text-xs leading-relaxed text-slate-400">{desc}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-400">
-          <span>Innovating for a Safer Tomorrow</span>
-          <span className="font-mono text-slate-500">JWT · TLS 1.3 · OpenStreetMap</span>
-        </div>
-      </div>
-
-      {/* Right Sign-In Panel */}
-      <div className="relative flex items-center justify-center p-6 sm:p-10 lg:col-span-5">
-        <div className="w-full max-w-md">
-          <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-slate-950/75 p-7 shadow-[0_24px_80px_-15px_rgba(16,185,129,0.22)] backdrop-blur-xl sm:p-9">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400" />
-
-            <div className="mb-7 flex flex-col items-center text-center lg:items-start lg:text-left">
-              <div className="relative mb-4 lg:hidden">
-                <div className="absolute -inset-1 rounded-full bg-emerald-500/35 blur-md" />
-                <img src="/logo.png" alt="VSCU100" className="relative size-14 rounded-full border border-emerald-400/40 object-cover" />
-              </div>
-              <span className="mb-1.5 text-xs font-semibold tracking-widest text-emerald-400 uppercase">
-                Staff Access Portal
-              </span>
-              <h2 className="text-2xl font-bold tracking-tight text-white">Welcome back</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Sign in with your administrator credentials. Vehicle owners use the VSCU100 mobile app.
-              </p>
-            </div>
 
             <form onSubmit={submit} className="grid gap-5">
               <div className="grid gap-2">
@@ -260,7 +172,6 @@ export function LoginPage() {
             </form>
           </div>
         </div>
-      </div>
 
       <Dialog open={resetOpen} onOpenChange={setResetOpen}>
         <DialogContent>

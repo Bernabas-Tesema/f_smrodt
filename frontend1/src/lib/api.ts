@@ -2,8 +2,9 @@
  * Client for the SMROD Django REST API. JWT access tokens are kept in memory
  * and localStorage; a 401 triggers one refresh with the refresh token.
  */
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ??
+const rawBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/$/, '') ||
   'http://localhost:8000/api/v1'
+export const API_BASE = rawBase.endsWith('/api/v1') ? rawBase : `${rawBase}/api/v1`
 
 const ACCESS = 'smrod.admin.access'
 const REFRESH = 'smrod.admin.refresh'
