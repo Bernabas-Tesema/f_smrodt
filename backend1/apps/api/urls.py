@@ -1,3 +1,4 @@
+from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -9,6 +10,11 @@ from . import views_owner as owner
 
 app_name = 'api'
 
+
+def api_v1_root(_request):
+    return JsonResponse({'status': 'ok', 'api': 'v1', 'docs': '/api/docs/'})
+
+
 router = DefaultRouter()
 router.register('vehicles', admin.VehicleViewSet, basename='admin-vehicles')
 router.register('devices', admin.DeviceViewSet, basename='admin-devices')
@@ -19,6 +25,7 @@ router.register('users', admin.UserViewSet, basename='admin-users')
 router.register('audit-logs', admin.AuditViewSet, basename='admin-audit')
 
 urlpatterns = [
+    path('', api_v1_root, name='api-v1-root'),
     # Auth
     path('auth/register/', auth.RegisterView.as_view(), name='register'),
     path('auth/login/', auth.LoginView.as_view(), name='login'),
