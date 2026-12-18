@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 
 import { AppShell } from '@/components/layout/app-shell'
 import { useAuth } from '@/lib/auth'
+import { LandingPage } from '@/pages/landing'
 import { LoginPage } from '@/pages/login'
 import { ResetPasswordPage } from '@/pages/reset-password'
 
@@ -36,8 +37,10 @@ export function App() {
   if (!user)
     return (
       <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="*" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     )
 
