@@ -199,102 +199,121 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Center(child: SmrodBadge(size: 150)),
-                    const SizedBox(height: 28),
-                    const Text('Welcome Back',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    const Text('Secure access to your vehicle dashboard',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppColors.greenBright, fontSize: 16)),
-                    const SizedBox(height: 28),
-                    AppTextField(
-                      hint: 'Email or Phone',
-                      icon: Icons.mail_outline,
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      validator: (v) {
-                        final t = (v ?? '').trim();
-                        if (t.contains('@')) return null;
-                        if (RegExp(r'\d').allMatches(t).length >= 7) return null;
-                        return 'Enter your email or phone number';
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    AppTextField(
-                      hint: 'Password',
-                      icon: Icons.lock_outline,
-                      controller: _password,
-                      isPassword: true,
-                      textInputAction: TextInputAction.done,
-                      validator: (v) =>
-                          (v == null || v.length < 6) ? 'Password must be 6+ characters' : null,
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _forgotPassword,
-                        child: const Text('Forgot Password?',
-                            style: TextStyle(color: AppColors.greenBright)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    PrimaryButton(label: 'Login', onPressed: _login, loading: _loading),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _bioLoading ? null : _biometricLogin,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.greenBright,
-                        side: BorderSide(color: AppColors.greenBright.withValues(alpha: 0.55)),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      icon: _bioLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.greenBright),
-                            )
-                          : const Icon(Icons.fingerprint_rounded, size: 22),
-                      label: const Text('Sign in with Fingerprint',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    ),
-                    const SizedBox(height: 22),
-                    const OrDivider(),
-                    const SizedBox(height: 18),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: GlassCard(
+                  radius: 28,
+                  padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
+                  borderColor: AppColors.greenBright.withValues(alpha: 0.25),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppColors.surface.withValues(alpha: 0.94),
+                      AppColors.darker.withValues(alpha: 0.94),
+                    ],
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SocialButton(apple: false, onTap: _googleSignIn),
-                        const SizedBox(width: 30),
-                        SocialButton(apple: true, onTap: () => _social('Apple')),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text("Don't have an account? ",
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 15)),
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).pushNamed(Routes.signup),
-                          child: const Text('Sign Up',
-                              style: TextStyle(
-                                  color: AppColors.greenBright,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15)),
+                        const Center(child: SmrodBadge(size: 112)),
+                        const SizedBox(height: 18),
+                        const Text(
+                          'Welcome Back',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Secure access to your vehicle dashboard',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.greenBright, fontSize: 14.5),
+                        ),
+                        const SizedBox(height: 24),
+                        AppTextField(
+                          hint: 'Email or Phone',
+                          icon: Icons.mail_outline,
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (v) {
+                            final t = (v ?? '').trim();
+                            if (t.contains('@')) return null;
+                            if (RegExp(r'\d').allMatches(t).length >= 7) return null;
+                            return 'Enter your email or phone number';
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        AppTextField(
+                          hint: 'Password',
+                          icon: Icons.lock_outline,
+                          controller: _password,
+                          isPassword: true,
+                          textInputAction: TextInputAction.done,
+                          validator: (v) =>
+                              (v == null || v.length < 6) ? 'Password must be 6+ characters' : null,
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _forgotPassword,
+                            child: const Text('Forgot Password?',
+                                style: TextStyle(color: AppColors.greenBright, fontSize: 13.5)),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        PrimaryButton(label: 'Login', onPressed: _login, loading: _loading),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _bioLoading ? null : _biometricLogin,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.greenBright,
+                            side: BorderSide(color: AppColors.greenBright.withValues(alpha: 0.45)),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: _bioLoading
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.greenBright),
+                                )
+                              : const Icon(Icons.fingerprint_rounded, size: 22),
+                          label: const Text('Sign in with Fingerprint',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                        ),
+                        const SizedBox(height: 18),
+                        const OrDivider(),
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SocialButton(apple: false, onTap: _googleSignIn),
+                            const SizedBox(width: 28),
+                            SocialButton(apple: true, onTap: () => _social('Apple')),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Text("Don't have an account? ",
+                                style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                            GestureDetector(
+                              onTap: () => Navigator.of(context).pushNamed(Routes.signup),
+                              child: const Text('Sign Up',
+                                  style: TextStyle(
+                                      color: AppColors.greenBright,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14)),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 40),
-                  ],
+                  ),
                 ),
               ),
             ),
