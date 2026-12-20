@@ -130,3 +130,22 @@ export async function api<T = unknown>(path: string, opts: Opts = {}, retried = 
   if (!res.ok) throw new ApiError(res.status, data)
   return data as T
 }
+
+export async function downloadBlob(path: string, filename: string, retried = false): Promise<void> {
+  const headers: Record<string, string> = {}
+  if (access) headers.Authorization = `Bearer ${access}`
+  const res = await fetch(`${API_BASE}${path}`, { headers })
+  if (res.status === 401 && !retried && (await doRefresh())) {
+    return downloadBlob(path, filename, true)
+  }
+  if (!res.ok) throw new ApiError(res.status, null)
+  const blob = await res.blob()
+  const href = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(href)
+}

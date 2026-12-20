@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
-  Activity, BrainCircuit, Cpu, KeyRound, LayoutDashboard, LogOut, Menu, Moon, Radar, ScrollText,
+  Activity, BrainCircuit, Building2, Cpu, FileSpreadsheet, KeyRound, LayoutDashboard, LogOut, Menu, Moon, Radar, ScrollText,
   ShieldAlert, Sun, Terminal, Users, CarFront,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -35,6 +35,8 @@ const NAV: { group: string; items: Item[] }[] = [
     group: 'Security',
     items: [
       { to: '/incidents', label: 'Incidents', icon: ShieldAlert },
+      { to: '/post-crash-logs', label: 'Post-crash logs', icon: FileSpreadsheet },
+      { to: '/hospitals', label: 'Hospitals & clinics', icon: Building2 },
       { to: '/commands', label: 'Remote commands', icon: Terminal },
       { to: '/ai', label: 'AI insights', icon: BrainCircuit },
     ],

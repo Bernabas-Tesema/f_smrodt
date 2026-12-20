@@ -23,6 +23,8 @@ router.register('commands', admin.CommandViewSet, basename='admin-commands')
 router.register('geofences', admin.GeofenceViewSet, basename='admin-geofences')
 router.register('users', admin.UserViewSet, basename='admin-users')
 router.register('audit-logs', admin.AuditViewSet, basename='admin-audit')
+router.register('hospitals', admin.EmergencyHospitalViewSet, basename='admin-hospitals')
+router.register('post-crash-logs', admin.PostCrashLogViewSet, basename='admin-post-crash-logs')
 
 urlpatterns = [
     path('', api_v1_root, name='api-v1-root'),
@@ -64,6 +66,8 @@ urlpatterns = [
     # Admin console
     path('admin/dashboard/', admin.DashboardView.as_view(), name='dashboard'),
     path('admin/emergency/nearby/', admin.AdminNearbyEmergencyView.as_view(), name='admin-nearby-emergency'),
+    path('admin/post-crash-logs/pdf/', admin.PostCrashLogPdfView.as_view(), name='admin-post-crash-pdf-all'),
+    path('admin/post-crash-logs/<uuid:pk>/pdf/', admin.PostCrashLogPdfView.as_view(), name='admin-post-crash-pdf'),
     path('admin/', include(router.urls)),
 
     # VSCU-100 device API

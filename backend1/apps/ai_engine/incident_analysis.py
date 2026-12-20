@@ -41,7 +41,15 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def fetch_nearby_emergency_services(lat: float, lng: float, radius_m: int = 5000) -> dict[str, list[dict[str, Any]]]:
-    """Fetches nearby hospitals and police stations from OpenStreetMap Overpass API."""
+    """Fetches nearby hospitals, clinics, and police stations from the database (with phone numbers)."""
+    try:
+        from apps.emergencies.services import find_nearest_from_db
+        db_res = find_nearest_from_db(lat, lng, limit=5)
+        if db_res['hospitals'] or db_res['police_stations']:
+            return db_res
+    except Exception:
+        pass
+
     query = (
         f'[out:json][timeout:4];('
         f'node["amenity"~"^(hospital|clinic|police)$"](around:{radius_m},{lat},{lng});'

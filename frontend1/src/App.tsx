@@ -16,6 +16,8 @@ const VehiclesPage = page(() => import('@/pages/vehicles'), 'VehiclesPage')
 const DevicesPage = page(() => import('@/pages/devices'), 'DevicesPage')
 const GeofencesPage = page(() => import('@/pages/geofences'), 'GeofencesPage')
 const IncidentsPage = page(() => import('@/pages/incidents'), 'IncidentsPage')
+const PostCrashLogsPage = page(() => import('@/pages/post-crash-logs'), 'PostCrashLogsPage')
+const HospitalsPage = page(() => import('@/pages/hospitals'), 'HospitalsPage')
 const CommandsPage = page(() => import('@/pages/commands'), 'CommandsPage')
 const AiPage = page(() => import('@/pages/ai'), 'AiPage')
 const UsersPage = page(() => import('@/pages/users'), 'UsersPage')
@@ -53,6 +55,8 @@ export function App() {
           <Route path="devices" element={<DevicesPage />} />
           <Route path="geofences" element={<GeofencesPage />} />
           <Route path="incidents" element={<IncidentsPage />} />
+          <Route path="post-crash-logs" element={<PostCrashLogsPage />} />
+          <Route path="hospitals" element={<HospitalsPage />} />
           <Route path="commands" element={<CommandsPage />} />
           <Route path="ai" element={<AiPage />} />
           {can('admin') && <Route path="users" element={<UsersPage />} />}

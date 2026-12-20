@@ -10,7 +10,7 @@ class Env {
 
   static String get apiBaseUrl {
     if (_configuredApiBaseUrl.isNotEmpty) return _configuredApiBaseUrl;
-    return 'https://ais-dev-laycknwfos2o5fz3bzofei-994004043949.europe-west2.run.app/api/v1';
+    return 'https://f-smrodt-3.onrender.com/api/v1';
   }
 
   /// How often the app polls `/me/live/` for vehicle, alert and command updates.

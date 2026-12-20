@@ -431,6 +431,12 @@ def raise_incident(vehicle: Vehicle, *, event_type: str, severity: str, descript
     if severity in ('critical', 'high') and vehicle.security_status != 'critical':
         vehicle.security_status = 'critical' if severity == 'critical' else 'warning'
         vehicle.save(update_fields=['security_status', 'updated_at'])
+    if event_type in ('crash_detected', 'sos_emergency'):
+        try:
+            from apps.emergencies.services import record_post_crash_log
+            record_post_crash_log(incident)
+        except Exception:
+            pass
     return incident
 
 

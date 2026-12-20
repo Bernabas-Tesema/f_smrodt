@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../data/backend.dart';
 
 class EmergencyStation {
@@ -69,12 +71,13 @@ class EmergencyService {
         final elLat = (raw['lat'] as num?)?.toDouble();
         final elLng = (raw['lng'] as num?)?.toDouble();
         final dist = (raw['distance_km'] as num?)?.toDouble();
+        final rawPhone = '${raw['phone'] ?? ''}'.trim();
         if (name.isEmpty || elLat == null || elLng == null) return null;
         return EmergencyStation(
           name: name,
           kind: kind,
           distanceKm: dist ?? _haversineKm(lat, lng, elLat, elLng),
-          phone: defaultPhone,
+          phone: rawPhone.isNotEmpty ? rawPhone : defaultPhone,
           lat: elLat,
           lng: elLng,
         );
@@ -116,6 +119,37 @@ class EmergencyService {
       }
     }
     return best!;
+  }
+
+  Future<bool> callHospital(EmergencyStation hospital) async {
+    final phone = hospital.phone.trim();
+    if (phone.isEmpty) return false;
+    final uri = Uri(scheme: 'tel', path: phone);
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> sendEmergencySms(
+    EmergencyStation hospital, {
+    required String plate,
+    required String ownerName,
+    required String eventTitle,
+    required double lat,
+    required double lng,
+  }) async {
+    final phone = hospital.phone.trim();
+    if (phone.isEmpty) return false;
+    final body = 'EMERGENCY $eventTitle! Vehicle: $plate, Owner: $ownerName. '
+        'Location: https://maps.google.com/?q=$lat,$lng';
+    final uri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': body});
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
   }
 
   static double _haversineKm(double lat1, double lon1, double lat2, double lon2) {

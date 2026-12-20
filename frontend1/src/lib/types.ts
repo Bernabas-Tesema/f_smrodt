@@ -278,3 +278,41 @@ export const ROLES: [Role, string][] = [
 
 export const commandLabel = (t: string) =>
   COMMAND_TYPES.find(([v]) => v === t)?.[1] ?? t.replace(/_/g, ' ')
+
+export interface EmergencyHospital {
+  id: string
+  name: string
+  facility_type: 'hospital' | 'clinic' | 'police'
+  phone: string
+  latitude: number
+  longitude: number
+  address: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface PostCrashLog {
+  id: string
+  incident: string | null
+  vehicle: string | null
+  vehicle_plate: string
+  device_serial: string
+  owner_name: string
+  owner_phone: string
+  event_type: string
+  severity: string
+  latitude: number | null
+  longitude: number | null
+  location_name: string
+  nearest_hospital_name: string
+  nearest_hospital_phone: string
+  hospital_distance_km: number | null
+  call_status: string
+  sms_status: string
+  sms_message: string
+  telemetry_snapshot: Record<string, unknown>
+  notes: string
+  occurred_at: string
+  created_at: string
+}

@@ -15,6 +15,9 @@ from apps.accounts.models import UserProfile
 from apps.audit_logs.models import AuditTrailRecord
 from apps.commands.models import RemoteCommandLog
 from apps.devices.models import VSCUDevice, generate_device_key
+from apps.emergencies.models import EmergencyHospital, PostCrashLog
+from apps.emergencies.pdf_export import render_post_crash_pdf
+from apps.emergencies.services import ensure_default_hospitals
 from apps.geofences.models import Geofence, VehicleGeofenceAssignment
 from apps.security_events.models import SecurityIncident
 from apps.vehicles.models import Vehicle
@@ -22,7 +25,8 @@ from apps.vehicles.models import Vehicle
 from .permissions import IsAdminRole, IsStaffRole
 from .serializers import (
     AdminCommandCreateSerializer, AdminUserSerializer, AuditSerializer, CommandSerializer,
-    DeviceSerializer, GeofenceSerializer, IncidentSerializer, IncidentUpdateSerializer,
+    DeviceSerializer, EmergencyHospitalSerializer, GeofenceSerializer, IncidentSerializer,
+    IncidentUpdateSerializer, PostCrashLogSerializer,
     VehicleSerializer,
 )
 from .services import audit, create_command, set_incident_status
@@ -312,3 +316,53 @@ class AdminNearbyEmergencyView(APIView):
         except (KeyError, TypeError, ValueError):
             return Response({'detail': 'lat and lng query parameters are required.'}, status=400)
         return Response(fetch_nearby_emergency_services(lat, lng))
+
+
+class EmergencyHospitalViewSet(AuditedModelViewSet):
+    """Manage hospitals, clinics, and police stations with phone numbers."""
+    serializer_class = EmergencyHospitalSerializer
+    audit_label = 'HOSPITAL'
+
+    def get_queryset(self):
+        ensure_default_hospitals()
+        qs = EmergencyHospital.objects.order_by('facility_type', 'name')
+        ftype = self.request.query_params.get('facility_type')
+        if ftype and ftype != 'all':
+            qs = qs.filter(facility_type=ftype)
+        return search(qs, self.request, 'name', 'phone', 'address')
+
+
+class PostCrashLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                          mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Dedicated registry of all post-crash & SOS emergency logs."""
+    permission_classes = [IsStaffRole]
+    serializer_class = PostCrashLogSerializer
+
+    def get_queryset(self):
+        qs = PostCrashLog.objects.order_by('-occurred_at')
+        etype = self.request.query_params.get('event_type')
+        if etype and etype != 'all':
+            qs = qs.filter(event_type=etype)
+        return search(qs, self.request, 'vehicle_plate', 'owner_name', 'nearest_hospital_name', 'notes')
+
+
+class PostCrashLogPdfView(APIView):
+    """Downloads a PDF report for one post-crash log or all logs."""
+    permission_classes = [IsStaffRole]
+
+    def get(self, request, pk=None):
+        from django.http import HttpResponse
+        if pk is not None:
+            log = PostCrashLog.objects.filter(pk=pk).first()
+            if log is None:
+                return Response({'detail': 'Post-crash log not found.'}, status=404)
+            pdf = render_post_crash_pdf([log], title=f'SMROD Post-Crash Report - {log.vehicle_plate}')
+            filename = f'post-crash-{log.vehicle_plate}-{str(log.id)[:8]}.pdf'
+        else:
+            logs = PostCrashLog.objects.order_by('-occurred_at')[:100]
+            pdf = render_post_crash_pdf(logs, title='SMROD Fleet Post-Crash Logs Registry')
+            filename = 'smrod-post-crash-logs.pdf'
+
+        resp = HttpResponse(pdf, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return resp

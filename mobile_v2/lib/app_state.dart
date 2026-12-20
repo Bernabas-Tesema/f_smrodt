@@ -484,10 +484,40 @@ class AppState extends ChangeNotifier {
         'Announcing to nearest hospital ${hospital.name}, '
         'and nearest police station ${police.name}.';
     _notices.add(
-      '${incident.title}! Announced to ${hospital.name} & ${police.name}.',
+      '${incident.title}! Calling ${hospital.name} (${hospital.phone}) & preparing SMS.',
     );
     notifyListeners();
-    await triggerVoiceAlarm(voiceText);
+    unawaited(triggerVoiceAlarm(voiceText));
+    await EmergencyService.instance.callHospital(hospital);
+    await EmergencyService.instance.sendEmergencySms(
+      hospital,
+      plate: vehicle?.plateNumber ?? 'Unknown',
+      ownerName: profile?.fullName.isNotEmpty == true ? profile!.fullName : userName,
+      eventTitle: incident.title,
+      lat: lat,
+      lng: lng,
+    );
+  }
+
+  Future<void> callNearestHospital() async {
+    final d = activeCrashDispatch;
+    if (d == null) return;
+    await EmergencyService.instance.callHospital(d.hospital);
+  }
+
+  Future<void> smsNearestHospital() async {
+    final d = activeCrashDispatch;
+    if (d == null) return;
+    final lat = vehicle?.latitude ?? d.hospital.lat;
+    final lng = vehicle?.longitude ?? d.hospital.lng;
+    await EmergencyService.instance.sendEmergencySms(
+      d.hospital,
+      plate: vehicle?.plateNumber ?? 'Unknown',
+      ownerName: profile?.fullName.isNotEmpty == true ? profile!.fullName : userName,
+      eventTitle: d.incidentTitle,
+      lat: lat,
+      lng: lng,
+    );
   }
 
   Future<void> replayCrashAlarm() async {

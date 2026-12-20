@@ -274,3 +274,29 @@ class AdminUserSerializer(serializers.ModelSerializer):
         profile.is_active = user.is_active
         profile.save()
         return user
+
+
+class EmergencyHospitalSerializer(serializers.ModelSerializer):
+    class Meta:
+        from apps.emergencies.models import EmergencyHospital
+        model = EmergencyHospital
+        fields = [
+            'id', 'name', 'facility_type', 'phone', 'latitude', 'longitude',
+            'address', 'is_active', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class PostCrashLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        from apps.emergencies.models import PostCrashLog
+        model = PostCrashLog
+        fields = [
+            'id', 'incident', 'vehicle', 'vehicle_plate', 'device_serial',
+            'owner_name', 'owner_phone', 'event_type', 'severity',
+            'latitude', 'longitude', 'location_name',
+            'nearest_hospital_name', 'nearest_hospital_phone', 'hospital_distance_km',
+            'call_status', 'sms_status', 'sms_message', 'telemetry_snapshot',
+            'notes', 'occurred_at', 'created_at',
+        ]
+        read_only_fields = ['id', 'created_at']

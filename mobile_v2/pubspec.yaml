@@ -17,6 +17,7 @@ dependencies:
   geolocator: ^14.0.2
   local_auth: ^2.3.0
   google_sign_in: ^6.2.2
+  url_launcher: ^6.3.2
   web: ^1.1.1
 
 dev_dependencies:
